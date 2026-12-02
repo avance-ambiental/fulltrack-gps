@@ -1,0 +1,23 @@
+# Blueprint do Render: cria o serviço do conector FULLTRACK - GPS.
+# No Render: New → Blueprint → escolha este repositório. Ele pede a senha da Fulltrack.
+services:
+  - type: web
+    name: fulltrack-gps
+    runtime: docker
+    plan: free            # troque para "starter" (US$ 7/mês) para não "dormir" após 15 min sem uso
+    region: virginia
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: FULLTRACK_BASE_URL
+        value: https://web-service2.ftdata.com.br
+      - key: FULLTRACK_USER
+        sync: false       # o Render pede: digite o usuário da Fulltrack
+      - key: FULLTRACK_PASSWORD
+        sync: false       # o Render pede: digite a senha da Fulltrack (fica só no Render)
+      - key: MCP_SECRET
+        generateValue: true
+      - key: CACHE_SECONDS
+        value: "25"
+      - key: CRED_FILE
+        value: /tmp/credenciais.json
