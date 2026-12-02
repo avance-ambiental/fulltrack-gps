@@ -21,6 +21,8 @@ from datetime import datetime, timezone, timedelta
 from typing import Any
 
 BR = timezone(timedelta(hours=-3))
+# A Fulltrack envia as datas sem fuso, em UTC (conferido em 02/12/2026: 18:42 = 15:42 em Brasília).
+FT_TZ = timezone(timedelta(hours=float(os.environ.get("FULLTRACK_UTC_OFFSET", "0"))))
 
 
 class FulltrackError(Exception):
@@ -188,7 +190,7 @@ CAMPOS = {
     "data_recebido": ["ras_eve_data_enviado", "ras_eve_data_recebido", "data_recebido", "received_at"],
     "endereco": ["ras_eve_endereco", "endereco", "address", "logradouro"],
     "motorista": ["ras_mot_nome", "motorista", "driver", "driver_name"],
-    "odometro": ["ras_eve_odometro", "odometro", "odometer", "hodometro"],
+    "odometro": ["ras_eve_hodometro", "ras_eve_odometro", "odometro", "odometer", "hodometro"],
     "cerca": ["ras_cer_nome", "cerca", "fence", "fence_name"],
     "gps_valido": ["ras_eve_gps_status", "gps_status", "gps_valido", "valid"],
 }
@@ -224,8 +226,9 @@ def _bool(v: Any) -> bool | None:
     return None
 
 
-def _iso(v: Any) -> str | None:
-    """Converte data da Fulltrack (texto ou timestamp) para ISO 8601 com fuso."""
+def _iso(v: Any, origem: timezone = FT_TZ) -> str | None:
+    """Converte data (texto ou timestamp) para ISO 8601 no horário de Brasília.
+    Datas sem fuso são lidas no fuso `origem` (UTC para a Fulltrack, Brasília para o que o usuário digita)."""
     if v in (None, ""):
         return None
     if isinstance(v, (int, float)) or (isinstance(v, str) and v.isdigit()):
@@ -234,14 +237,14 @@ def _iso(v: Any) -> str | None:
             t /= 1000
         return datetime.fromtimestamp(t, BR).isoformat()
     s = str(v).strip().replace("/", "-")
-    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%d-%m-%Y %H:%M:%S", "%Y-%m-%d %H:%M"):
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%d-%m-%Y %H:%M:%S", "%Y-%m-%d %H:%M", "%d-%m-%Y %H:%M"):
         try:
-            return datetime.strptime(s[:19], fmt).replace(tzinfo=BR).isoformat()
+            return datetime.strptime(s[:19], fmt).replace(tzinfo=origem).astimezone(BR).isoformat()
         except ValueError:
             pass
     try:
         d = datetime.fromisoformat(s.replace("Z", "+00:00"))
-        return (d if d.tzinfo else d.replace(tzinfo=BR)).isoformat()
+        return (d if d.tzinfo else d.replace(tzinfo=origem)).astimezone(BR).isoformat()
     except ValueError:
         return s
 
@@ -283,7 +286,7 @@ def normaliza_posicao(item: dict) -> dict:
         "data_gps": _iso(g("data_gps")),
         "data_recebido": _iso(g("data_recebido")),
         "endereco": g("endereco"),
-        "motorista": g("motorista"),
+        "motorista": None if str(g("motorista") or "").strip().upper() in ("", "PADRAO", "PADRÃO") else g("motorista"),
         "odometro": _num(g("odometro")),
         "cerca": g("cerca"),
         "google_maps": f"https://www.google.com/maps?q={lat},{lng}" if lat is not None and lng is not None else None,
@@ -295,5 +298,5 @@ def para_timestamp(v: str) -> str:
     s = str(v).strip()
     if s.isdigit():
         return s
-    iso = _iso(s)
+    iso = _iso(s, origem=BR)
     return str(int(datetime.fromisoformat(iso).timestamp()))
