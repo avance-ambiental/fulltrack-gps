@@ -204,6 +204,55 @@ async def config_page(request: Request):
     return _page('<div class="ok">Senha salva e testada. O GPS do Rota Fácil já pode ser ligado.</div>')
 
 
+# ---------------- Mapa ao vivo (não depende do claude.ai) ----------------
+# https://SEU-DOMINIO/mapa/<MCP_SECRET>/  — página com o mapa e os veículos, atualiza a cada 30 s.
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse
+
+_AQUI = os.path.dirname(os.path.abspath(__file__))
+_ARQ_MAPA = {"mapa-ne.json", "mapa-jp.json"}
+
+
+def _chave_ok(request: Request) -> bool:
+    return hmac.compare_digest(request.path_params.get("secret", ""), SECRET)
+
+
+@mcp.custom_route("/mapa/{secret}", methods=["GET"])
+async def mapa_redir(request: Request):
+    if not _chave_ok(request):
+        return HTMLResponse("Não encontrado", status_code=404)
+    return RedirectResponse(f"/mapa/{SECRET}/", status_code=307)
+
+
+@mcp.custom_route("/mapa/{secret}/", methods=["GET"])
+async def mapa_pagina(request: Request):
+    if not _chave_ok(request):
+        return HTMLResponse("Não encontrado", status_code=404)
+    return FileResponse(os.path.join(_AQUI, "mapa.html"), media_type="text/html; charset=utf-8",
+                        headers={"Cache-Control": "no-cache", "Referrer-Policy": "no-referrer"})
+
+
+@mcp.custom_route("/mapa/{secret}/dados", methods=["GET"])
+async def mapa_dados(request: Request):
+    if not _chave_ok(request):
+        return JSONResponse({"erro": "não encontrado"}, status_code=404)
+    try:
+        regs = [normaliza_posicao(x) for x in lista(await _get("/events/all", {"fence": 1}))]
+    except ValueError as e:
+        return JSONResponse({"erro": str(e)}, status_code=503, headers={"Cache-Control": "no-store"})
+    regs.sort(key=lambda r: r["placa"] or "")
+    return JSONResponse({"consultado_em": _agora(), "total": len(regs), "veiculos": regs},
+                        headers={"Cache-Control": "no-store"})
+
+
+@mcp.custom_route("/mapa/{secret}/{arquivo}", methods=["GET"])
+async def mapa_arquivo(request: Request):
+    nome = request.path_params.get("arquivo", "")
+    caminho = os.path.join(_AQUI, "mapas", nome)
+    if not _chave_ok(request) or nome not in _ARQ_MAPA or not os.path.exists(caminho):
+        return JSONResponse({"erro": "não encontrado"}, status_code=404)
+    return FileResponse(caminho, media_type="application/json", headers={"Cache-Control": "public, max-age=86400"})
+
+
 @mcp.custom_route("/health", methods=["GET"])
 async def health(request: Request):
     return HTMLResponse("ok")
@@ -215,6 +264,7 @@ if __name__ == "__main__":
     print("CONECTOR FULLTRACK - GPS no ar", flush=True)
     print(f"  Endereço do conector (claude.ai): {base}/mcp/{SECRET}", flush=True)
     print(f"  Tela da senha (Rota Fácil):       {base}/config/{SECRET}", flush=True)
+    print(f"  Mapa ao vivo:                     {base}/mapa/{SECRET}/", flush=True)
     print(f"  Senha cadastrada: {'sim' if ft.configurado else 'NÃO'}", flush=True)
     print("=" * 70, flush=True)
     mcp.run(transport="streamable-http")
