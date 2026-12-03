@@ -2,7 +2,10 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY fulltrack.py server.py ./
+COPY gerar_mapas.py .
+# Baixa o mapa de ruas (OpenStreetMap) na instalação; se falhar, o mapa ao vivo segue sem as ruas
+RUN python gerar_mapas.py || true
+COPY fulltrack.py server.py mapa.html ./
 # /data guarda a senha digitada na página de configuração (monte um volume aqui)
 RUN mkdir -p /data && chown nobody /data && chmod 700 /data
 VOLUME /data
