@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="pt-BR"><head>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+</head><body>
+<meta charset="utf-8">
+<title>Rota Fácil Avance</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: night control room of a waste-collection operation (reference supplied by the user)
+   IDEA dispatch console organised by SISGR route: base → coletas → destino → base, every leg timed
+   PICTURE the day's timeline: one row per route, coloured legs for deslocamento, cliente, destino, retorno
+   COLOUR fixed night palette: navy ground, slate panels, blue lead, amber client, violet destino, green retorno, red late
+   TYPE Inter Tight 700 + Inter
+   LAYOUT laptop: sidebar, KPIs, clickable plate strip, map + em curso, timeline, tempos table + donut; phone: top tabs, stacked */
+:root{color-scheme:dark;--bg:#0a1120;--side:#0d1628;--panel:#111b30;--panel2:#16223b;--line:#22304d;--ink:#e7edf7;--mute:#8b9ab6;--blue:#3b82f6;--blue2:#60a5fa;--green:#22c55e;--amber:#f5a524;--red:#ef4444;--violet:#a78bfa}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0}
+.app{display:grid;grid-template-columns:210px minmax(0,1fr);min-height:100%}
+aside{background:var(--side);border-right:1px solid var(--line);padding:20px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh;padding-left:max(12px,env(safe-area-inset-left,0px))}
+.brand{display:flex;align-items:center;gap:10px;font:700 18px "Inter Tight",sans-serif;padding:0 8px 18px}
+.brand i{width:30px;height:30px;border-radius:8px;background:var(--blue);display:grid;place-items:center}
+.brand i svg{width:18px;height:18px}
+aside button{display:flex;align-items:center;gap:10px;font:500 14px Inter,sans-serif;color:var(--mute);background:none;border:0;border-radius:8px;padding:10px;cursor:pointer;text-align:left;width:100%}
+aside button svg{width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8}
+aside button:hover{color:var(--ink);background:var(--panel)}
+aside button[aria-selected=true]{background:#1d3a6b;color:#fff}
+aside .foot{margin-top:auto;font-size:12px;color:var(--mute);padding:8px}
+main{padding:22px max(24px,env(safe-area-inset-right,0px)) 40px 24px}
+.head{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.head h1{font-size:clamp(24px,3vw,32px)}
+.head p{margin:3px 0 0;color:var(--mute);font-size:13px}
+.ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.live{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--mute);background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:6px 12px}
+.dot{width:8px;height:8px;border-radius:50%;background:#64748b}
+.dot.on{background:var(--green);animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.dot.on{animation:none}}
+input,select,textarea{font:16px Inter,sans-serif;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);min-height:40px;color-scheme:dark}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;gap:12px;align-items:flex-start}
+.kpi .ic{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;flex:none}
+.kpi .ic svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8}
+.kpi span{font-size:13px;color:var(--mute);display:block}
+.kpi b{display:block;font:700 clamp(22px,2.4vw,30px)/1.15 "Inter Tight",sans-serif;white-space:nowrap}
+.kpi small{font-size:12px;color:var(--mute)}
+.g2{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;margin-bottom:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.g2 .card{margin-bottom:0}
+.card h2{font-size:16px;display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.card h2 em{font:500 12px Inter,sans-serif;color:var(--mute);font-style:normal;display:flex;gap:12px;flex-wrap:wrap}
+.lg::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:var(--c)}
+.fig{position:relative;min-height:300px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font-family:Inter,sans-serif;font-size:12px;fill:var(--mute)}
+.plates{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px}
+.plate{background:#f4f6fa;color:#0b1220;border-radius:7px;overflow:hidden;cursor:pointer;border:2px solid #f4f6fa;text-align:left;font:inherit;padding:0;width:100%}
+.plate:hover,.plate:focus-visible{border-color:var(--blue2);outline:none}
+.plate .bar{background:#1f4fb5;color:#fff;font-size:10px;font-weight:600;padding:1px 7px;display:flex;justify-content:space-between;gap:6px;letter-spacing:.02em}
+.plate .num{font:700 20px/1.1 "Inter Tight",sans-serif;letter-spacing:.05em;padding:4px 8px 0;white-space:nowrap}
+.plate .sub{font-size:12px;color:#3c4a63;padding:1px 8px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plate .sub i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c,#94a3b8);margin-right:5px;vertical-align:1px}
+.plate.late{border-color:var(--red)}
+.plate.late .sub{color:#b91c1c;font-weight:600}
+.plate.prob .bar,.plate.manut .bar{background:#b91c1c}
+.scroll{overflow-x:auto}
+.gpsoff{display:grid;place-items:center;text-align:center;position:absolute;inset:0;padding:20px;color:var(--mute);font-size:14px}
+.gpsoff b{color:var(--ink);display:block;font-size:16px;margin-bottom:6px}
+a.lk{color:var(--blue2);font-weight:600;white-space:nowrap}
+.mapctl{position:absolute;top:8px;right:8px;display:flex;gap:6px;z-index:2}
+.mapctl .btn{min-width:36px;background:#0d1628e6}
+.maplista{position:absolute;left:8px;top:8px;right:180px;z-index:3;background:#0d1628f2;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#gmap{cursor:grab}
+#gcard:fullscreen,#gcard.max{margin:0;border-radius:0;display:flex;flex-direction:column;padding:18px 22px}
+#gcard.max{position:fixed;inset:0;z-index:60;border:0;padding-top:calc(14px + env(safe-area-inset-top,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#gcard.max .fig{flex:1;min-height:0}
+#gcard.max svg text{font-size:14px}
+#gcard:fullscreen h2{font-size:22px}
+#gcard:fullscreen .fig{flex:1;min-height:0}
+#gcard:fullscreen svg text{font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{text-align:left;font-weight:500;color:var(--mute);font-size:12.5px;border-bottom:1px solid var(--line);padding:7px 8px;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:9px 8px;vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.nw,td.n{white-space:nowrap;font-variant-numeric:tabular-nums}
+td.n{text-align:right}th.n{text-align:right}
+tr.click{cursor:pointer}tr.click:hover td{background:#14203a}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;white-space:nowrap;background:#1e293b;color:var(--mute)}
+.pill.ida{background:#16325f;color:var(--blue2)}
+.pill.cliente{background:#3b2a0a;color:var(--amber)}
+.pill.destino,.pill.nodestino{background:#2c2350;color:var(--violet)}
+.pill.retorno,.pill.fim{background:#0f3a2a;color:#4ade80}
+.pill.late,.pill.manut{background:#451a1a;color:#fca5a5}
+.gantt{display:grid;grid-template-columns:118px minmax(0,1fr);row-gap:6px;column-gap:10px;align-items:center}
+.gantt .lb{font-size:12.5px;line-height:1.25;cursor:pointer}
+.gantt .lb b{font:700 14px "Inter Tight",sans-serif;display:block}
+.gantt .lb span{color:var(--mute)}
+.gantt .tr{position:relative;height:26px;background:#0d1628;border-radius:5px}
+.gantt .tr i{position:absolute;top:4px;bottom:4px;border-radius:3px;min-width:3px}
+.gantt .tr i.now{opacity:.45;background-image:repeating-linear-gradient(45deg,#0000 0 4px,#0006 4px 8px)}
+.gantt .ax{position:relative;height:18px;font-size:11.5px;color:var(--mute)}
+.gantt .ax span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.gantt .nl{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--red);z-index:2}
+.donut{display:grid;grid-template-columns:minmax(0,160px) minmax(0,1fr);gap:16px;align-items:center}
+.donut ul{list-style:none;margin:0;padding:0}
+.donut li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.donut li:last-child{border:0}
+.btn{font:600 14px Inter,sans-serif;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);padding:8px 13px;cursor:pointer;min-height:38px}
+.btn:hover{border-color:#3a4d75}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.warn{background:var(--red);border-color:var(--red);color:#fff}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:default}
+.msg{font-size:13.5px;margin:0 0 12px;color:var(--mute)}
+.msg.err{color:#fca5a5}
+.muted{color:var(--mute)}
+label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:500;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.big{display:block;width:100%;font:700 21px/1.2 "Inter Tight",sans-serif;padding:20px 16px;border-radius:14px;border:0;background:var(--blue);color:#fff;cursor:pointer;margin:12px 0 6px}
+.big:active{transform:translateY(1px)}
+.mets{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:8px;margin:10px 0}
+.mets div{background:var(--panel2);border-radius:8px;padding:7px 10px}
+.mets span{display:block;font-size:11.5px;color:var(--mute)}
+.mets b{font:700 17px "Inter Tight",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stops{list-style:none;margin:8px 0 0;padding:0;border-left:2px solid var(--line);margin-left:9px}
+.stops li{position:relative;padding:6px 0 8px 18px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.stops li::before{content:"";position:absolute;left:-7px;top:11px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--line)}
+.stops li.d::before{background:var(--amber);border-color:var(--amber)}
+.stops li.o::before{background:var(--bg);border-color:var(--amber)}
+.stops li.x{opacity:.5}
+.stops li.base::before{background:var(--blue);border-color:var(--blue);border-radius:3px}
+.stops li.dest::before{background:var(--violet);border-color:var(--violet);border-radius:3px}
+.stops .t{font-variant-numeric:tabular-nums;color:var(--mute);font-size:13px;white-space:nowrap}
+.rota{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.cat{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+.cat div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.cat b{font:700 18px "Inter Tight",sans-serif;display:block}
+.cat span{font-size:12.5px;color:var(--mute)}
+dialog{border:1px solid var(--line);border-radius:14px;padding:0;max-width:min(680px,96vw);width:100%;background:var(--panel);color:var(--ink);max-height:92vh}
+dialog::backdrop{background:#000b}
+dialog .in{padding:18px}
+.vh{display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.vh .plate{width:auto;min-width:150px;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.g2{grid-template-columns:1fr}}
+@media(max-width:760px){
+ .app{grid-template-columns:1fr}
+ aside{position:sticky;top:0;height:auto;flex-direction:row;overflow-x:auto;padding:8px max(12px,env(safe-area-inset-left,0px));padding-top:calc(8px + env(safe-area-inset-top,0px));z-index:5;border-right:0;border-bottom:1px solid var(--line)}
+ .brand{padding:0 8px 0 0}.brand span,aside .foot{display:none}
+ aside button{width:auto;white-space:nowrap;padding:8px 10px;flex:none}
+ main{padding:16px max(16px,env(safe-area-inset-right,0px)) 32px max(16px,env(safe-area-inset-left,0px))}
+ .gantt{grid-template-columns:84px minmax(0,1fr)}
+ .donut{grid-template-columns:120px minmax(0,1fr)}
+}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:left}.stack td::before{content:attr(data-l);color:var(--mute);font-size:12px}}
+</style>
+
+<div class="app">
+<aside role="tablist">
+  <div class="brand"><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg></i><span>RotaFácil</span></div>
+  <button data-t="geral" aria-selected="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Visão geral</button>
+  <button data-t="rotas" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8a3 3 0 000-6H8a3 3 0 010-6h8"/></svg>Rotas</button>
+  <button data-t="motorista" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>Motorista</button>
+  <button data-t="frota" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>Frota</button>
+  <button data-senha="1" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>Senha da Fulltrack</button>
+  <div class="foot">Avance + Waste<br>Rotas e atendimentos: SISGR<br>Início e finalização: motorista</div>
+</aside>
+
+<main>
+  <div class="head">
+    <div><h1 id="hTit">Operação ao vivo</h1><p id="hSub"></p></div>
+    <div class="ctl"><span class="live"><i class="dot" id="dot"></i><span id="liveTxt">Conectando…</span></span><span class="live" id="gpsChip"><i class="dot" id="gpsDot"></i><span id="gpsTxt">GPS no Mapa ao vivo</span></span><a class="btn pri" id="btnLive" hidden target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Mapa ao vivo ↗</a><button class="btn" id="btnGps" style="display:none!important">Ligar GPS</button><button class="btn" id="btnPerm" hidden style="display:none!important">Liberar acesso ao GPS</button><button class="btn" id="btnSync">Sincronizar SISGR</button><input type="date" id="dia" aria-label="Dia da operação"></div>
+  </div>
+  <div id="offline" hidden style="background:#451a1a;border:1px solid #7f1d1d;color:#fecaca;border-radius:12px;padding:14px 16px;margin-bottom:14px"><b style="color:#fff">Você abriu o arquivo do computador.</b> Ele não conecta ao banco nem ao SISGR, então nada sincroniza aqui. <a id="offLink" style="color:#fff;font-weight:700" href="https://claude.ai/artifact/AC8FbyNKrJJeetdxPSXZCN">Abrir o painel online →</a></div>
+  <p class="msg" id="impMsg" hidden></p>
+
+  <section id="p-geral">
+    <div class="kpis" id="kpis"></div>
+    <div class="card"><h2>Frota agora <em>toque na placa para abrir</em></h2><div class="plates" id="plates"></div></div>
+    <div class="g2">
+      <div class="card" id="gcard"><h2>Mapa GPS · setor roteirizado <em><span id="gpsMapInfo">Fulltrack</span><button class="btn sm" id="btnFull">Tela cheia</button></em></h2><div class="fig" id="gmap" style="min-height:360px;touch-action:none"><svg></svg><div id="mapLista" class="maplista" hidden></div><a id="gLiveCta" class="btn pri" hidden target="_blank" rel="noopener" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;text-decoration:none;padding:12px 18px;font-size:15px">Abrir Mapa ao vivo ↗</a><div class="mapctl"><button class="btn sm" data-z="in" aria-label="Aproximar">+</button><button class="btn sm" data-z="out" aria-label="Afastar">−</button><button class="btn sm" data-z="fit">Enquadrar</button></div></div></div>
+      <div class="card"><h2>Posição dos veículos <em id="gpsListInfo"></em></h2><div class="scroll"><table><thead><tr><th>Veículo</th><th class="n">Vel.</th><th>Ignição</th><th class="n">GPS há</th><th>Onde</th></tr></thead><tbody id="tbGps"></tbody></table></div></div>
+    </div>
+    <div class="g2">
+      <div class="card"><h2>Rotas agora <em><span class="lg" style="--c:var(--blue2)">Deslocamento</span><span class="lg" style="--c:var(--amber)">No cliente</span><span class="lg" style="--c:var(--violet)">Destino</span><span class="lg" style="--c:var(--green)">Retorno</span><span class="lg" style="--c:var(--red)">Atrasado</span></em></h2><div class="fig" id="map"><svg></svg></div></div>
+      <div class="card"><h2>Em curso <em id="emCurso"></em></h2><div class="scroll"><table><thead><tr><th>Veículo</th><th>Onde</th><th>Etapa</th><th class="n">Há</th></tr></thead><tbody id="tbCurso"></tbody></table></div></div>
+    </div>
+    <div class="card"><h2>Linha do tempo de hoje <em><span class="lg" style="--c:var(--blue2)">Deslocamento</span><span class="lg" style="--c:var(--amber)">Atendimento</span><span class="lg" style="--c:var(--violet)">Última coleta → destino final</span></em></h2><div class="gantt" id="gantt"></div></div>
+    <div class="g2">
+      <div class="card"><h2>Tempos por rota <em>deslocamento e serviço</em></h2><div class="scroll"><table class="stack"><thead><tr><th>Rota</th><th class="n">Coletas</th><th class="n">Base → 1ª</th><th class="n">Em clientes</th><th class="n">Entre clientes</th><th class="n">Até destino</th><th class="n">Total</th></tr></thead><tbody id="tbTempos"></tbody></table></div></div>
+      <div class="card"><h2>Status da frota</h2><div class="donut"><div class="fig" id="donut" style="min-height:160px"><svg></svg></div><ul id="donutLg"></ul></div></div>
+    </div>
+  </section>
+
+  <section id="p-rotas" hidden>
+    <div class="row"><p class="muted" style="margin:0">Rotas do dia montadas no SISGR (Avance e Waste). Toque numa rota para ver as paradas e os tempos.</p><button class="btn pri" id="btnNova">Nova rota manual</button></div>
+    <div class="card scroll"><table class="stack"><thead><tr><th>Rota</th><th>Veículo</th><th>Motorista</th><th>Destino</th><th>Situação</th><th class="n">Coletas</th><th class="n">Total</th></tr></thead><tbody id="tbRotas"></tbody></table>
+    <p class="muted" id="rotVazio" hidden>Nenhuma rota neste dia. Toque em “Sincronizar SISGR”.</p></div>
+  </section>
+
+  <section id="p-motorista" hidden>
+    <div style="max-width:620px">
+      <p class="muted" style="margin-top:0">Abra no celular, escolha o caminhão e toque no botão a cada etapa. A rota começa ao sair da base e termina ao finalizar no destino final. Os horários de atendimento em cada cliente também chegam pelo app do SISGR.</p>
+      <label>Meu veículo<select id="drvPlaca"></select></label>
+      <div id="drvBox"></div>
+    </div>
+  </section>
+
+  <section id="p-frota" hidden>
+    <div class="card scroll"><table class="stack"><thead><tr><th>Placa</th><th>Modelo</th><th>Tipo</th><th>Opera</th><th>Agora</th><th></th></tr></thead><tbody id="tbFrota"></tbody></table></div>
+    <h3 style="margin-top:20px;font-size:16px">Equipamentos de locação</h3>
+    <div class="cat" id="cat"></div>
+    <p class="muted" style="font-size:13px;margin-top:12px">Frota ativa vinda do Painel de Frota. Sem rastreador ligado: o mapa é um esquema, não posição de GPS.</p>
+  </section>
+</main>
+</div>
+
+<dialog id="dlgS"><div class="in">
+  <h2 style="font-size:20px;margin-bottom:8px">Senha da Fulltrack</h2>
+  <p class="muted" style="margin:0 0 12px">Por segurança, a senha é digitada na tela do servidor do GPS e fica guardada só lá. Quem abre o Rota Fácil não consegue vê-la.</p>
+  <div id="sBox"></div>
+  <div class="row" style="margin:16px 0 0;justify-content:flex-end"><button class="btn" id="sClose">Fechar</button></div>
+</div></dialog>
+<dialog id="dlgV"><div class="in" id="vBox"></div></dialog>
+
+<dialog id="dlg"><form class="in" id="fRota" method="dialog">
+  <h2 style="font-size:20px;margin-bottom:12px">Nova rota manual</h2>
+  <div class="grid">
+    <label>Veículo<select id="fPlaca" required></select></label>
+    <label>Motorista<input id="fMot" autocomplete="off"></label>
+    <label style="grid-column:1/-1">Destino final do resíduo<input id="fDest" list="dests"></label>
+    <label style="grid-column:1/-1">Clientes, um por linha, na ordem<textarea id="fCli" rows="5" required></textarea></label>
+  </div>
+  <div class="row" style="margin:16px 0 0;justify-content:flex-end"><button class="btn" type="button" id="fCancel">Cancelar</button><button class="btn pri" type="submit">Salvar</button></div>
+  <p class="msg err" id="fErr" hidden></p>
+</form></dialog>
+<datalist id="dests"><option>Aterro sanitário</option><option>Destinação final – Base</option><option>Waste Sousa</option><option>Central de triagem / reciclagem</option><option>Pátio Avance</option></datalist>
+
+<script>
+/* Rota Fácil fora do Claude: banco no servidor, com atualização a cada poucos segundos */
+(()=>{const API='api/';const vivos=new Set();
+async function send(m,u,d){const r=await fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:d===undefined?undefined:JSON.stringify(d)});
+ if(!r.ok){let msg='HTTP '+r.status;try{msg=(await r.json()).erro||msg}catch(e){}throw Object.assign(new Error(msg),{code:'http_'+r.status})}
+ setTimeout(()=>vivos.forEach(f=>f()),150)}
+function poll(url,toSnap,cb,err,ms){let last=null,stop=false,t=0,busy=false;
+ async function run(){if(stop||busy)return;busy=true;clearTimeout(t);
+  try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Object.assign(new Error('HTTP '+r.status),{code:'http_'+r.status});
+   const j=await r.json();const k=JSON.stringify(j);if(k!==last){last=k;cb(toSnap(j))}}
+  catch(e){if(err)err(Object.assign(e,{code:e.code||'sem_rede'}))}
+  busy=false;if(!stop)t=setTimeout(run,document.hidden?ms*3:ms)}
+ vivos.add(run);run();return()=>{stop=true;clearTimeout(t);vivos.delete(run)}}
+const meta={fromCache:false,hasPendingWrites:false};
+function docRef(col,id){const u=API+'doc/'+encodeURIComponent(col)+'/'+encodeURIComponent(id);
+ const snap=j=>({exists:!!j.exists,id,data:()=>j.data||undefined,metadata:meta});
+ return{id,async get(){return snap(await (await fetch(u,{cache:'no-store'})).json())},
+  set:d=>send('PUT',u,d),update:d=>send('PATCH',u,d),delete:()=>send('DELETE',u),
+  onSnapshot:(cb,err)=>poll(u,snap,cb,err,col==='gps'?30000:8000)}}
+function colRef(col,f){const u=API+'col/'+encodeURIComponent(col)+(f?'?campo='+encodeURIComponent(f[0])+'&valor='+encodeURIComponent(f[1]):'');
+ const snap=j=>{const docs=(j.docs||[]).map(x=>({id:x.id,exists:true,data:()=>x.data}));return{docs,size:docs.length,empty:!docs.length,metadata:meta}};
+ return{doc:id=>docRef(col,id),where:(c,op,v)=>colRef(col,[c,v]),
+  async get(){return snap(await (await fetch(u,{cache:'no-store'})).json())},
+  onSnapshot:(cb,err)=>poll(u,snap,cb,err,8000)}}
+const db={collection:c=>colRef(c),doc:p=>{const[a,b]=p.split('/');return docRef(a,b)}};
+window.claude={use:n=>Promise.resolve(n==='db'?db:null)};
+/* faixa de situação do SISGR (aparece só se alguma base precisar ser conectada) */
+async function sisgr(){try{const j=await (await fetch(API+'sisgr',{cache:'no-store'})).json();const fx=document.getElementById('rfSisgr');
+ const falta=Object.values(j.bases||{}).filter(b=>!b.conectado||b.erro);
+ if(!falta.length){fx.hidden=true;return}
+ fx.hidden=false;fx.innerHTML='<b>SISGR:</b> '+falta.map(b=>`${b.erro?'a autorização da '+b.nome+' precisa ser refeita':b.nome+' ainda não autorizada'} <a href="${b.conectar.replace(/^\/app\/[^/]+\//,'')}">Conectar ${b.nome}</a>`).join(' · ')}catch(e){}}
+addEventListener('DOMContentLoaded',()=>{const fx=document.createElement('div');fx.id='rfSisgr';fx.hidden=true;
+ fx.style.cssText='position:sticky;top:0;z-index:50;background:#3b2a06;border-bottom:1px solid #92400e;color:#fde68a;padding:10px 16px;font:500 14px/1.4 Inter,system-ui,sans-serif';
+ document.body.prepend(fx);sisgr();setInterval(sisgr,60000)});
+})();
+</script>
+<script>
+{
+const EQUIP={cx7:'Compactadora 7 m³',cx13:'Compactadora 13 m³',cx17:'Compactadora 17 m³',cc5:'Caçamba 5 m³',cc26:'Caçamba 26 m³',cc40:'Caçamba 40 m³'};
+const ST={aguardando:'Aguardando início',ida:'Em deslocamento',cliente:'No cliente',destino:'Indo ao destino final',nodestino:'No destino',retorno:'Retornando',fim:'Finalizada no destino',patio:'Na base',manut:'Manutenção'};
+const COL={ida:'var(--blue2)',cliente:'var(--amber)',destino:'var(--violet)',nodestino:'var(--violet)',retorno:'var(--green)'};
+const LATE={ida:60,cliente:45,destino:120,nodestino:60,retorno:90};
+const SERVERS=[{s:'https://avance.sisgr.com/mcp/sisgr',alts:['SISGR - AVANCE'],p:'a',n:'Avance',dest:'Aterro sanitário'},{s:'SISGR - WASTE',alts:[],p:'w',n:'Waste',dest:'Destinação final – Base'}];
+const ALLNAMES=SERVERS.flatMap(S=>[S.s,...S.alts]);
+let listed=null;async function nameFor(mcp,S){if(!listed){try{listed=((await mcp.listTools()).servers||[]).filter(x=>(x.tools||[]).length).map(x=>x.server)}catch(e){listed=[]}}return [S.s,...S.alts].find(n=>listed.includes(n))||S.s}
+const TITLES={geral:'Operação ao vivo',rotas:'Rotas do dia',motorista:'Modo motorista',frota:'Frota ativa'};
+const $=id=>document.getElementById(id);
+const ONLINE=location.href;
+const useCap=n=>(window.claude&&typeof window.claude.use==='function')?window.claude.use(n):Promise.resolve(null);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ymd=d=>d.toLocaleDateString('sv');const hoje=()=>ymd(new Date());
+const T=x=>x?Date.parse(x):null;
+const nowIso=()=>new Date().toISOString();
+const mins=ms=>ms==null?null:Math.max(0,Math.round(ms/60000));
+const dur=m=>m==null?'—':m<60?m+' min':Math.floor(m/60)+'h'+String(m%60).padStart(2,'0');
+const hhmm=x=>x?new Date(T(x)).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'';
+const short=(s,n)=>{s=String(s||'');return s.length>n?s.slice(0,n-1)+'…':s};
+const sisgrIso=s=>s?s.replace(' ','T')+'-03:00':null;
+let db=null,frota={},ops={},rotas=[],dia=hoje(),unRot=null,view='geral',openPlaca='';
+let drvPlaca='';try{drvPlaca=localStorage.getItem('rf-placa')||''}catch(e){}
+
+/* ---------- route logic ---------- */
+const stopsDone=r=>(r.paradas||[]).filter(p=>p.ini||p.fim).sort((a,b)=>T(a.ini||a.fim)-T(b.ini||b.fim));
+function events(r){const e=[];if(r.saidaBase)e.push(T(r.saidaBase));(r.paradas||[]).forEach(p=>{if(p.ini)e.push(T(p.ini));if(p.fim)e.push(T(p.fim))});['chegDest','saiDest','chegBase'].forEach(k=>{if(r[k])e.push(T(r[k]))});return e}
+function state(r){
+ if(r.chegDest||r.chegBase)return {k:'fim',desde:r.chegDest||r.chegBase};
+ const ev=events(r);if(!ev.length)return {k:'aguardando',desde:null};
+ const last=Math.max(...ev);const ps=r.paradas||[];
+ const open=ps.find(p=>p.ini&&!p.fim&&!p.pulada&&T(p.ini)===last);
+ if(open)return {k:'cliente',desde:new Date(last).toISOString(),p:open};
+ const pend=ps.filter(p=>!p.fim&&!p.pulada&&!p.ini);
+ if(pend.length)return {k:'ida',desde:new Date(last).toISOString(),p:pend[0]};
+ return {k:'destino',desde:new Date(last).toISOString()};
+}
+function metrics(r){const d=stopsDone(r);const first=d[0],last=d[d.length-1];const s=(a,b)=>a&&b&&T(b)>=T(a)?T(b)-T(a):null;
+ let cli=0,cliN=0,ent=0,entN=0;d.forEach((p,i)=>{const x=s(p.ini,p.fim);if(x!=null){cli+=x;cliN++}if(i){const y=s(d[i-1].fim||d[i-1].ini,p.ini||p.fim);if(y!=null){ent+=y;entN++}}});
+ const st=state(r);const start=r.saidaBase||(first&&(first.ini||first.fim));const end=r.chegDest||(st.k!=='aguardando'&&start?nowIso():null);
+ return {feitas:(r.paradas||[]).filter(p=>p.fim||p.ini).length,total:(r.paradas||[]).length,ida:s(r.saidaBase,first&&(first.ini||first.fim)),cli:cliN?cli:null,cliN,ent:entN?ent:null,entN,ateDest:s(last&&(last.fim||last.ini),r.chegDest),noDest:s(r.chegDest,r.saiDest),ret:s(r.saiDest||r.chegDest,r.chegBase),total_:s(start,end),semSaida:!r.saidaBase,aberta:!r.chegDest&&st.k!=='aguardando'}}
+const rotasDe=p=>rotas.filter(r=>r.placa===p).sort((a,b)=>(T(a.saidaBase)||Math.min(...events(a),9e15))-(T(b.saidaBase)||Math.min(...events(b),9e15))||a.rotaId-b.rotaId);
+function vstate(p){const o=ops[p]||{};if(o.etapa==='manut')return {k:'manut',desde:o.desde};
+ const rs=rotasDe(p);if(!rs.length)return {k:'patio'};
+ const act=rs.find(r=>{const k=state(r).k;return k!=='fim'&&k!=='aguardando'})||rs.find(r=>state(r).k==='aguardando');
+ if(!act)return {k:'patio',desde:rs[rs.length-1].chegBase,r:rs[rs.length-1]};const s=state(act);return Object.assign({r:act},s,{k:s.k==='aguardando'?'patio':s.k,wait:s.k==='aguardando'})}
+const isLate=s=>!!(LATE[s.k]&&s.desde&&mins(Date.now()-T(s.desde))>LATE[s.k]);
+const allPlacas=()=>{const s=new Set(Object.values(frota).filter(v=>v.ativo!==false).map(v=>v.placa));rotas.forEach(r=>s.add(r.placa));return [...s].sort()};
+const emRota=()=>allPlacas().map(p=>({p,s:vstate(p)})).filter(x=>!['patio','manut'].includes(x.s.k));
+const plateLabel=p=>p==='OOO-0000'?'SEM PLACA':p;
+
+/* ---------- visão geral ---------- */
+const IC={truck:'<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',pin:'<path d="M12 21s7-6.2 7-11.5A7 7 0 005 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',route:'<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8a3 3 0 000-6H8a3 3 0 010-6h8"/>'};
+function renderKpis(){const ps=allPlacas(),r=emRota().length;let f=0,t=0,cli=0,cliN=0,ent=0,entN=0;
+ rotas.forEach(x=>{const m=metrics(x);f+=m.feitas;t+=m.total;if(m.cli!=null){cli+=m.cli;cliN+=m.cliN}if(m.ent!=null){ent+=m.ent;entN+=m.entN}});
+ const late=ps.filter(p=>isLate(vstate(p))).length;
+ const k=[[IC.truck,'#16325f','var(--blue2)','Veículos em rota',`${r} <small>de ${ps.length}</small>`,`${rotas.length} rotas no dia · ${late} acima do tempo`],
+  [IC.pin,'#3b2a0a','var(--amber)','Coletas feitas',`${f} <small>de ${t}</small>`,t?Math.round(f/t*100)+'% da roteirização':'sem rotas no dia'],
+  [IC.clock,'#2c2350','var(--violet)','Tempo médio no cliente',cliN?dur(mins(cli/cliN)):'—',cliN?`média de ${cliN} atendimentos`:'aguardando horários'],
+  [IC.route,'#0f3a2a','#4ade80','Deslocamento médio entre coletas',entN?dur(mins(ent/entN)):'—',entN?`média de ${entN} trechos`:'aguardando horários']];
+ $('kpis').innerHTML=k.map(x=>`<div class="kpi"><div class="ic" style="background:${x[1]};color:${x[2]}"><svg viewBox="0 0 24 24">${x[0]}</svg></div><div><span>${x[3]}</span><b>${x[4]}</b><small>${esc(x[5])}</small></div></div>`).join('')}
+function plateHtml(p,big){const v=frota[p]||{},s=vstate(p),l=isLate(s),o=ops[p]||{};
+ const g=gps[p];const sub=(s.k==='patio'?(s.wait?'aguardando início':s.r?'rota finalizada':'sem rota hoje'):`${ST[s.k]} · ${dur(mins(Date.now()-T(s.desde)))}`)+(g?` · ${Math.round(g.velocidade_kmh||0)} km/h${g.ignicao_ligada===false?' desl.':''}`:'');
+ return `<button class="plate${l?' late':''}${o.problema?' prob':''}${s.k==='manut'?' manut':''}" data-v="${esc(p)}"><div class="bar"><span>${esc(o.problema?'PROBLEMA':s.k==='manut'?'MANUTENÇÃO':'BRASIL')}</span><span>${esc(v.tipoCurto||'')}</span></div><div class="num">${esc(plateLabel(p))}</div>${big?'':`<div class="sub" style="--c:${COL[s.k]||'#94a3b8'}"><i></i>${esc(sub)}</div>`}</button>`}
+function renderPlates(){$('plates').innerHTML=allPlacas().map(p=>plateHtml(p)).join('')}
+function renderCurso(){const l=emRota().sort((a,b)=>T(a.s.desde)-T(b.s.desde));$('emCurso').textContent=l.length+' em rota';
+ $('tbCurso').innerHTML=l.length?l.map(({p,s})=>{const late=isLate(s);const onde=s.k==='cliente'||s.k==='ida'?(s.p&&s.p.cliente):s.r&&s.r.destino;return `<tr class="click" data-v="${esc(p)}"><td class="nw"><b>${esc(plateLabel(p))}</b></td><td>${s.k==='ida'?'<span class="muted">→ </span>':''}${esc(short(onde,30))}</td><td><span class="pill ${late?'late':esc(s.k)}">${esc(ST[s.k])}</span></td><td class="n" style="color:${late?'#fca5a5':'inherit'}">${dur(mins(Date.now()-T(s.desde)))}</td></tr>`}).join(''):'<tr><td colspan="4" class="muted">Nenhum veículo em rota agora.</td></tr>'}
+const mapEl=$('map'),mapSvg=mapEl.querySelector('svg');
+function drawMap(){const W=mapEl.clientWidth,H=mapEl.clientHeight;if(!W)return;
+ const list=emRota().map(({p,s})=>({p,s,cli:(s.p&&s.p.cliente)||(s.r&&(stopsDone(s.r).slice(-1)[0]||{}).cliente)||'Cliente',dst:s.r&&s.r.destino}));
+ const cl=[...new Set(list.map(x=>x.cli))],ds=[...new Set(list.map(x=>x.dst).filter(Boolean))];
+ const bx=56,by=H/2,cx=W*0.5,dx=W-(W<520?40:150);const cy=i=>cl.length<2?H/2:30+i*(H-60)/(cl.length-1),dy=i=>ds.length<2?H/2:50+i*(H-100)/(ds.length-1);
+ let g='';for(let i=0;i<7;i++)g+=`<path d="M0 ${H*(i+.5)/7} C ${W*.3} ${H*(i+.2)/7}, ${W*.6} ${H*(i+.9)/7}, ${W} ${H*(i+.4)/7}" stroke="#1a2742" fill="none"/>`;
+ const pt=(a,b,t,bd)=>{const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2-bd,u=1-t;return [u*u*a[0]+2*u*t*mx+t*t*b[0],u*u*a[1]+2*u*t*my+t*t*b[1]]};
+ const cv=(a,b,bd,c,dash)=>`<path d="M${a} Q${(a[0]+b[0])/2},${(a[1]+b[1])/2-bd} ${b}" stroke="${c}" stroke-width="2.5" fill="none" opacity=".85" ${dash?'stroke-dasharray="5 6"':''}/>`;
+ const B=[bx,by];let routes='',dots='';
+ list.forEach(({p,s,cli,dst},i)=>{const C=[cx,cy(cl.indexOf(cli))],D=dst?[dx,dy(ds.indexOf(dst))]:null;const c=isLate(s)?'var(--red)':COL[s.k];
+  routes+=cv(B,C,18,c,s.k!=='ida');if(D)routes+=cv(C,D,18,c,s.k!=='destino');routes+=cv(D||C,B,-40,c,s.k!=='retorno');
+  const q=s.k==='ida'?pt(B,C,.55,18):s.k==='cliente'?C:(s.k==='destino'&&D)?pt(C,D,.55,18):s.k==='nodestino'&&D?D:pt(D||C,B,.5,-40);const off=(i%3)*7;
+  dots+=`<g data-v="${esc(p)}" style="cursor:pointer"><circle cx="${q[0]}" cy="${q[1]+off}" r="7" fill="${c}" stroke="#0a1120" stroke-width="2"/><rect x="${q[0]-36}" y="${q[1]+off-29}" width="72" height="19" rx="5" fill="#0d1628" stroke="${c}"/><text x="${q[0]}" y="${q[1]+off-15.5}" text-anchor="middle" style="fill:#e7edf7;font-weight:600;font-size:11.5px">${esc(plateLabel(p))}</text></g>`});
+ let nodes=`<rect x="${bx-22}" y="${by-22}" width="44" height="44" rx="10" fill="#1d3a6b" stroke="var(--blue)"/><text x="${bx}" y="${by+4}" text-anchor="middle" style="fill:#fff;font-weight:700">BASE</text>`;
+ if(list.length)cl.forEach((n,i)=>nodes+=`<circle cx="${cx}" cy="${cy(i)}" r="5" fill="#e7edf7"/><text x="${cx+10}" y="${cy(i)+16}">${esc(short(n,W<520?14:26))}</text>`);
+ ds.forEach((n,i)=>nodes+=`<rect x="${dx-6}" y="${dy(i)-6}" width="12" height="12" rx="2" fill="var(--violet)"/><text x="${W<520?dx-10:dx+12}" y="${dy(i)+4}" text-anchor="${W<520?'end':'start'}">${esc(short(n,W<520?12:20))}</text>`);
+ mapSvg.setAttribute('viewBox',`0 0 ${W} ${H}`);mapSvg.innerHTML=g+routes+nodes+dots+(list.length?'':`<text x="${W/2}" y="${H/2+4}" text-anchor="middle" style="font-size:14px">Nenhum veículo em rota agora</text>`)}
+const byActive=(a,b)=>(events(b).length?1:0)-(events(a).length?1:0)||a.placa.localeCompare(b.placa)||a.rotaId-b.rotaId;
+function renderGantt(){const rs=[...rotas].sort(byActive);
+ if(!rs.length){$('gantt').innerHTML='<p class="muted" style="grid-column:1/-1">Sem rotas neste dia.</p>';return}
+ const base=new Date(dia+'T00:00').getTime();let h0=24,h1=0;const now=Date.now();const isToday=dia===hoje();
+ rs.forEach(r=>events(r).forEach(t=>{const h=(t-base)/36e5;h0=Math.min(h0,Math.floor(h));h1=Math.max(h1,Math.ceil(h))}));
+ if(isToday){const h=(now-base)/36e5;h1=Math.max(h1,Math.ceil(h))}h0=Math.min(h0===24?6:h0,6);h1=Math.max(h1,h0+8,12);
+ const X=t=>((t-base)/36e5-h0)/(h1-h0)*100;
+ const seg=(a,b,c,cls)=>a&&b&&b>a?`<i class="${cls||''}" style="left:${X(a)}%;width:${Math.max(.3,X(b)-X(a))}%;background:${c}" title="${dur(mins(b-a))}"></i>`:'';
+ let ax='<div></div><div class="ax">';for(let h=h0;h<=h1;h+=(h1-h0>10?2:1))ax+=`<span style="left:${(h-h0)/(h1-h0)*100}%">${String(h).padStart(2,'0')}h</span>`;ax+='</div>';
+ $('gantt').innerHTML=rs.map(r=>{const d=stopsDone(r),st=state(r);let bars='';let prev=T(r.saidaBase);
+  d.forEach(p=>{const a=T(p.ini||p.fim),b=T(p.fim||p.ini);if(prev)bars+=seg(prev,a,'var(--blue2)');bars+=seg(a,Math.max(b,a+60000),'var(--amber)');prev=b});
+  const last=prev;bars+=seg(last,T(r.chegDest),'var(--violet)');
+  if(isToday&&!r.chegDest&&last){const c=COL[st.k]||'var(--blue2)';const from=T(st.desde)||last;bars+=seg(from,now,c,'now')}
+  const nl=isToday?`<span class="nl" style="left:${X(now)}%"></span>`:'';
+  return `<div class="lb" data-v="${esc(r.placa)}"><b>${esc(plateLabel(r.placa))}</b><span>${esc(r.base)} #${esc(r.rotaId)} · ${metrics(r).feitas}/${(r.paradas||[]).length}</span></div><div class="tr">${bars}${nl}</div>`}).join('')+ax}
+function renderTempos(){$('tbTempos').innerHTML=[...rotas].sort(byActive).map(r=>{const m=metrics(r);const f=x=>dur(mins(x));
+ return `<tr class="click" data-v="${esc(r.placa)}"><td data-l="Rota"><b>${esc(plateLabel(r.placa))}</b> <span class="muted">${esc(r.base)} #${esc(r.rotaId)}</span><br><span class="muted" style="font-size:12px">${esc(short(r.motorista,26))}</span></td><td data-l="Coletas" class="n">${m.feitas}/${m.total}</td><td data-l="Base → 1ª coleta" class="n">${f(m.ida)}</td><td data-l="Em clientes" class="n">${f(m.cli)}</td><td data-l="Entre clientes" class="n">${f(m.ent)}</td><td data-l="Última coleta → destino" class="n">${f(m.ateDest)}</td><td data-l="Total" class="n"><b>${f(m.total_)}</b>${m.aberta?' <span class="muted">…</span>':''}${m.semSaida&&m.total_!=null?'<br><span class="muted" style="font-size:11.5px">sem saída</span>':''}</td></tr>`}).join('')||'<tr><td colspan="7" class="muted">Sem rotas neste dia.</td></tr>'}
+const dnEl=$('donut'),dnSvg=dnEl.querySelector('svg');
+function drawDonut(){const ps=allPlacas();const c={rota:0,base:0,manut:0,prob:0};ps.forEach(p=>{const s=vstate(p);if((ops[p]||{}).problema)c.prob++;else if(s.k==='manut')c.manut++;else if(s.k!=='patio')c.rota++;else c.base++});
+ const seg=[['Em rota',c.rota,'#3b82f6'],['Na base',c.base,'#64748b'],['Manutenção',c.manut,'#f5a524'],['Com problema',c.prob,'#ef4444']];
+ const W=dnEl.clientWidth,H=dnEl.clientHeight;if(!W)return;const r=Math.min(W,H)/2-8,cx=W/2,cy=H/2,C=2*Math.PI*(r-11);let a=0,s='';
+ seg.forEach(x=>{if(!x[1])return;const l=x[1]/(ps.length||1)*C;s+=`<circle cx="${cx}" cy="${cy}" r="${r-11}" fill="none" stroke="${x[2]}" stroke-width="20" stroke-dasharray="${Math.max(0,l-2)} ${C}" stroke-dashoffset="${-a}" transform="rotate(-90 ${cx} ${cy})"/>`;a+=l});
+ if(!ps.length)s+=`<circle cx="${cx}" cy="${cy}" r="${r-11}" fill="none" stroke="#22304d" stroke-width="20"/>`;
+ s+=`<text x="${cx}" y="${cy+4}" text-anchor="middle" style="fill:#e7edf7;font:700 26px 'Inter Tight',sans-serif">${ps.length}</text><text x="${cx}" y="${cy+22}" text-anchor="middle">veículos</text>`;
+ dnSvg.setAttribute('viewBox',`0 0 ${W} ${H}`);dnSvg.innerHTML=s;$('donutLg').innerHTML=seg.map(x=>`<li><span class="lg" style="--c:${x[2]}">${x[0]}</span><b>${x[1]}</b></li>`).join('')}
+
+/* ---------- vehicle panel (used by dialog and driver view) ---------- */
+function nextAction(r){if(!r.saidaBase&&!events(r).length)return {a:'saida',n:'Iniciar rota (saindo da base)'};const s=state(r);
+ if(s.k==='cliente')return {a:'fim',n:'Terminei a coleta em '+short(s.p.cliente,28),ag:s.p.ag};
+ const pend=(r.paradas||[]).filter(p=>!p.ini&&!p.fim&&!p.pulada);
+ if(pend.length)return {a:'ini',n:'Cheguei em '+short(pend[0].cliente,28),ag:pend[0].ag};
+ if(!r.chegDest)return {a:'chegDest',n:'Finalizar rota no destino'+(r.destino?' ('+short(r.destino,24)+')':'')};return null}
+function rotaHtml(r,act){const m=metrics(r),st=state(r),na=nextAction(r);const ps=[...stopsDone(r),...(r.paradas||[]).filter(p=>!p.ini&&!p.fim).sort((a,b)=>a.seq-b.seq)];
+ const f=x=>dur(mins(x));
+ return `<div class="rota"><div class="row" style="margin:0"><div><b>Rota ${esc(r.base)} #${esc(r.rotaId)}</b> <span class="pill ${esc(isLate(st)?'late':st.k)}">${esc(ST[st.k])}</span><div class="muted" style="font-size:13px">${esc(r.motorista||'')}</div></div>
+ <label style="min-width:200px;flex:1;max-width:280px">Destino final<input data-dest="${esc(r.id)}" list="dests" value="${esc(r.destino||'')}"></label></div>
+ <div class="mets"><div><span>Base → 1ª coleta</span><b>${f(m.ida)}</b></div><div><span>Em clientes</span><b>${f(m.cli)}</b></div><div><span>Entre clientes</span><b>${f(m.ent)}</b></div><div><span>Última coleta → destino</span><b>${f(m.ateDest)}</b></div><div><span>Total${m.aberta?' até agora':''}${m.semSaida?' (desde a 1ª coleta)':''}</span><b>${f(m.total_)}</b></div></div>
+ ${act&&na?`<button class="big" data-act="${esc(r.id)}" data-a="${na.a}" data-ag="${esc(na.ag||'')}">${esc(na.n)}</button>`:''}
+ <ul class="stops"><li class="base ${r.saidaBase?'d':''}"><span>Início da rota (saída da base)</span><span class="t">${hhmm(r.saidaBase)||'sem registro'}</span></li>
+ ${ps.map(p=>{const cls=p.pulada?'x':p.fim?'d':p.ini?'o':'';const t=p.ini||p.fim?`${hhmm(p.ini)||'?'}–${hhmm(p.fim)||'…'}${p.ini&&p.fim?' · '+dur(mins(T(p.fim)-T(p.ini))):''}`:p.pulada?'pulada':'';
+  const btn=act&&(r.saidaBase||events(r).length)&&!p.fim&&!p.pulada?(p.ini?`<button class="btn sm" data-act="${esc(r.id)}" data-a="fim" data-ag="${esc(p.ag)}">Terminei</button>`:`<button class="btn sm" data-act="${esc(r.id)}" data-a="ini" data-ag="${esc(p.ag)}">Cheguei</button> <button class="btn sm" data-act="${esc(r.id)}" data-a="pular" data-ag="${esc(p.ag)}">Pular</button>`):'';
+  return `<li class="${cls}"><span>${esc(p.seq)}. ${esc(p.cliente)}</span><span class="t">${esc(t)} ${btn}</span></li>`}).join('')}
+ <li class="dest ${r.chegDest?'d':''}"><span>Finalização no destino: ${esc(r.destino||'—')}</span><span class="t">${hhmm(r.chegDest)||'—'}</span></li></ul></div>`}
+function vehHtml(p,act){const v=frota[p]||{},s=vstate(p),o=ops[p]||{},rs=rotasDe(p);
+ return `<div class="vh"><div>${plateHtml(p,true)}</div><div style="flex:1;min-width:180px"><h2 style="font-size:20px">${esc(v.modelo||'Veículo fora do cadastro da frota')}</h2><div class="muted">${esc(v.tipo||'')}${v.equip&&v.equip.length?' · '+esc(v.equip.map(k=>EQUIP[k]).join(', ')):''}</div><div style="margin-top:6px"><span class="pill ${esc(isLate(s)?'late':s.k)}">${esc(s.wait?'Aguardando saída':ST[s.k])}</span>${s.desde?` <span class="muted">há ${dur(mins(Date.now()-T(s.desde)))}</span>`:''}</div></div></div>
+ ${o.problema?`<p class="msg err" style="margin:12px 0 0">⚠ ${esc(o.problema)} <span class="muted">(${hhmm(o.problemaEm)})</span></p>`:''}
+ ${gpsBlock(p)}
+ ${rs.length?rs.map(r=>rotaHtml(r,act)).join(''):'<p class="muted" style="margin-top:14px">Sem rota no SISGR para este veículo neste dia.</p>'}
+ <div class="rota"><label>Problema na rota (pneu, trânsito, cliente fechado…)<input id="probIn" value="${esc(o.problema||'')}" autocomplete="off"></label>
+ <div class="row" style="margin:10px 0 0;justify-content:flex-start"><button class="btn warn" data-prob="${esc(p)}">Avisar central</button>${o.problema?`<button class="btn" data-probclr="${esc(p)}">Resolvido</button>`:''}<button class="btn" data-man="${esc(p)}">${s.k==='manut'?'Liberar da manutenção':'Pôr em manutenção'}</button></div></div>`}
+function openVeh(p){openPlaca=p;$('vBox').innerHTML=vehHtml(p,true)+`<div class="row" style="margin:16px 0 0;justify-content:flex-end"><button class="btn" id="vClose">Fechar</button></div>`;
+ const d=$('dlgV');if(!d.open){try{d.showModal()}catch(e){d.setAttribute('open','')}}
+ try{if(location.hash!=='#'+p)history.replaceState(null,'','#'+p)}catch(e){}}
+$('dlgV').addEventListener('close',()=>{openPlaca='';try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}});
+
+/* ---------- other views ---------- */
+function renderRotas(){const rs=[...rotas].sort((a,b)=>a.base.localeCompare(b.base)||a.rotaId-b.rotaId);$('rotVazio').hidden=rs.length>0;
+ $('tbRotas').innerHTML=rs.map(r=>{const m=metrics(r),st=state(r);return `<tr class="click" data-v="${esc(r.placa)}"><td data-l="Rota" class="nw">${esc(r.base)} #${esc(r.rotaId)}</td><td data-l="Veículo" class="nw"><b>${esc(plateLabel(r.placa))}</b></td><td data-l="Motorista">${esc(r.motorista)}</td><td data-l="Destino">${esc(r.destino||'—')}</td><td data-l="Situação"><span class="pill ${esc(isLate(st)?'late':st.k)}">${esc(ST[st.k])}</span></td><td data-l="Coletas" class="n">${m.feitas}/${m.total}</td><td data-l="Total" class="n">${dur(mins(m.total_))}</td></tr>`}).join('')}
+function renderFrota(){$('tbFrota').innerHTML=Object.values(frota).filter(v=>v.ativo!==false).sort((a,b)=>a.placa.localeCompare(b.placa)).map(v=>{const s=vstate(v.placa);return `<tr class="click" data-v="${esc(v.placa)}"><td data-l="Placa" class="nw"><b>${esc(v.placa)}</b></td><td data-l="Modelo">${esc(v.modelo)}</td><td data-l="Tipo">${esc(v.tipo)}</td><td data-l="Opera">${esc((v.equip||[]).map(k=>EQUIP[k]).join(', ')||'—')}</td><td data-l="Agora"><span class="pill ${esc(isLate(s)?'late':s.k)}">${esc(ST[s.k])}</span></td><td class="nw"><button class="btn sm" data-v="${esc(v.placa)}">Abrir</button></td></tr>`}).join('');
+ $('cat').innerHTML=Object.entries(EQUIP).map(([k,n])=>`<div><b>${esc(n)}</b><span>${esc(k.startsWith('cx')?'caixa estacionária · roll-on':k==='cc5'?'poliguindaste':'roll-on')}</span></div>`).join('')}
+function renderDrv(){$('drvPlaca').innerHTML='<option value="">Escolha a placa…</option>'+allPlacas().map(p=>`<option value="${esc(p)}" ${p===drvPlaca?'selected':''}>${esc(plateLabel(p))}</option>`).join('');$('drvBox').innerHTML=drvPlaca?vehHtml(drvPlaca,true):''}
+/* ---------- GPS Fulltrack (conector FULLTRACK - GPS) ---------- */
+const GPS='FULLTRACK - GPS';let gps={},gpsAt=null,gpsUn=null,gpsMsg='',gpsLive=false,gpsCentral=null;
+let diagLast='';function diag(ev,extra){try{if(!db)return;const el=$('gmap');const d=Object.assign({ev,quando:nowIso(),veiculosGps:Object.keys(gps).length,rotas:rotas.length,mapaW:el?el.clientWidth:null,mapaH:el?el.clientHeight:null,svgFilhos:el?el.querySelector('svg').childElementCount:null,aviso:gpsMsg||'',maximizado:$('gcard').classList.contains('max'),navegador:navigator.userAgent.slice(0,120)},extra||{});const k=JSON.stringify([ev,d.veiculosGps,d.mapaW,d.mapaH,d.svgFilhos,d.aviso,d.maximizado,extra]);if(k===diagLast)return;diagLast=k;db.collection('diag').doc('gps').set(d).catch(()=>{})}catch(e){}}
+const ageMin=g=>g&&g.data_gps?mins(Date.now()-T(g.data_gps)):null;
+function setGps(on,t){$('gpsDot').className='dot'+(on?' on':'');$('gpsTxt').textContent=t;$('btnGps').hidden=on}
+function onGps(p,fonte){if(!p||!Array.isArray(p.veiculos))return;if(fonte==='central'&&!gpsLive&&mins(Date.now()-T(p.consultado_em))>30){gps={};gpsAt=null;gpsMsg='O GPS em tempo real fica no Mapa ao vivo (botão azul no topo). Ele funciona sem o Claude e sem o Mac.';setGps(false,'GPS: use o Mapa ao vivo');renderPlates();renderGps();return}if(fonte!=='central'){gpsLive=true;$('btnPerm').hidden=true}else if(gpsLive)return;const n={};p.veiculos.forEach(v=>{if(v&&v.placa)n[v.placa]=v});gps=n;gpsAt=p.consultado_em||nowIso();gpsMsg='';
+ const idade=mins(Date.now()-T(gpsAt));setGps(fonte!=='central'||idade<=15,fonte==='central'?('GPS via central · '+hhmm(gpsAt)+(idade>15?' (há '+dur(idade)+')':'')):'GPS ao vivo · '+hhmm(gpsAt));if(fonte==='central')$('btnGps').hidden=false;renderPlates();renderGps();diag('dados',{amostra:p.veiculos.slice(0,2).map(v=>({placa:v.placa,lat:v.lat,lng:v.lng}))});if(openPlaca&&$('dlgV').open){const y=$('dlgV').scrollTop;openVeh(openPlaca);$('dlgV').scrollTop=y}if(view==='motorista')renderDrv()}
+function gpsFail(e){const c=e&&e.code;
+ const m={server_not_connected:'O conector “FULLTRACK - GPS” ainda não está instalado nesta conta do claude.ai.',needs_reauth:'Reconecte o conector “FULLTRACK - GPS” em claude.ai → Configurações → Conectores.',not_in_manifest:'O acesso ao GPS não foi liberado. Toque em “Ligar GPS” e permita.',approval_required:'Toque em “Ligar GPS” e permita o acesso.',consent_required:'Toque em “Ligar GPS” e permita o acesso.',selection_required:'Há mais de um conector “FULLTRACK - GPS”: escolha qual usar.',server_unavailable:'Servidor do GPS fora do ar agora; tentando de novo.',tool_error:/senha|configurad|recusou/i.test((e&&e.message)||'')?'Senha da Fulltrack não cadastrada ou recusada: use o botão “Senha da Fulltrack” no menu.':'O conector do GPS respondeu com erro: '+((e&&e.message)||'')}[c]||('GPS indisponível ('+(c||'erro')+')');
+ const transient=c==='server_unavailable'||c==='upstream_error'||c==='rate_limited';
+ if(!transient&&!gpsCentral){gps={};gpsAt=null}gpsMsg=m;if(gpsCentral){onGps(gpsCentral,'central');return}diag('erro',{code:c||'',mensagem:String((e&&e.message)||'').slice(0,300)});setGps(false,transient&&gpsAt?'GPS · última '+hhmm(gpsAt):'GPS desligado');renderGps();renderPlates()}
+async function startGps(ask){diag('ligar-gps',{pediu:!!ask});const mcp=await useCap('mcp');if(!mcp){gpsFail({code:'capability_disabled'});gpsMsg=window.claude?'O GPS não está disponível nesta visualização.':'Abra o painel online para ver o GPS.';renderGps();return}
+ setGps(false,'GPS conectando…');
+ if(ask){const perms=await useCap('permissions');if(perms){try{await perms.request(['mcp:'+GPS])}catch(e){}}
+  let ok=false;for(let tent=0;tent<4&&!ok;tent++){try{const r=await mcp.callTool(GPS,'posicoes-atuais-tool',{},{cache:false});onGps(r.payload);ok=true}catch(e){
+   const retry=e&&(e.retryable||e.code==='upstream_error'||e.code==='approval_required'||e.code==='consent_required'||e.code==='server_unavailable');
+   diag('tentativa',{tentativa:tent+1,code:(e&&e.code)||'',mensagem:String((e&&e.message)||'').slice(0,200)});
+   if(retry&&tent<3){setGps(false,'GPS: aguardando confirmação ('+(tent+2)+'/4)…');await new Promise(r=>setTimeout(r,Math.min(Math.max((e&&e.retryAfterMs)||5000,3000),20000)));continue}
+   gpsFail(e);try{const st=perms?await perms.state('mcp:'+GPS):'sem-permissions';diag('permissao',{estado:st})}catch(x){}$('btnPerm').hidden=false;return}}}
+ if(gpsUn)gpsUn();gpsUn=mcp.watchTool(GPS,'posicoes-atuais-tool',{},ev=>{if(ev.type==='data')onGps(ev.result.payload);else gpsFail(ev.error)},{refetchInterval:30000,cache:{staleTime:20000,gcTime:300000}})}
+const gpsColor=p=>{const s=vstate(p),g=gps[p];if(isLate(s))return 'var(--red)';if(COL[s.k])return COL[s.k];return g&&g.ignicao_ligada?'#e7edf7':'#64748b'};
+function gpsBlock(p){const g=gps[p];
+ if(!g)return `<div class="rota"><b>GPS</b> <span class="muted">${esc(gpsAt?'Este veículo não aparece no rastreador Fulltrack.':'Sem posição de GPS. '+(gpsMsg||'Veja no Mapa ao vivo (botão azul no topo).'))}</span></div>`;
+ const a=ageMin(g);const parado=(g.velocidade_kmh||0)<3;
+ return `<div class="rota"><div class="row" style="margin:0"><b>GPS Fulltrack</b>${g.google_maps&&/^https:\/\//.test(g.google_maps)?`<a class="lk" href="${esc(g.google_maps)}" target="_blank" rel="noopener">Ver no Google Maps →</a>`:''}</div>
+ <div class="mets"><div><span>Velocidade</span><b>${Math.round(g.velocidade_kmh||0)} km/h</b></div><div><span>Ignição</span><b>${g.ignicao_ligada==null?'—':g.ignicao_ligada?'Ligada':'Desligada'}</b></div><div><span>Último sinal</span><b>${a==null?'—':'há '+dur(a)}</b></div><div><span>Situação</span><b>${parado?'Parado':'Em movimento'}</b></div></div>
+ <div class="muted" style="font-size:13px">${esc([g.cerca?'Cerca: '+g.cerca:'',g.endereco||'',g.motorista?'Motorista no rastreador: '+g.motorista:''].filter(Boolean).join(' · ')||(g.lat!=null?g.lat.toFixed(5)+', '+g.lng.toFixed(5):''))}</div></div>`}
+var liveOk=false;function renderGps(){const ps=Object.keys(gps).sort();{const c=$('gLiveCta');if(c)c.hidden=!(liveOk&&!ps.length)}
+ $('gpsListInfo').textContent=gpsAt?ps.length+' no rastreador · '+hhmm(gpsAt):'';
+ $('tbGps').innerHTML=ps.length?ps.map(p=>{const g=gps[p],a=ageMin(g);const old=a!=null&&a>15;
+  return `<tr class="click" data-v="${esc(p)}"><td class="nw"><b>${esc(plateLabel(p))}</b></td><td class="n">${Math.round(g.velocidade_kmh||0)} km/h</td><td>${g.ignicao_ligada==null?'—':g.ignicao_ligada?'<span class="pill retorno">Ligada</span>':'<span class="pill">Desligada</span>'}</td><td class="n" style="color:${old?'#fca5a5':'inherit'}">${a==null?'—':dur(a)}</td><td>${esc(short(g.cerca||g.endereco||'',30))} ${g.google_maps&&/^https:\/\//.test(g.google_maps)?`<a class="lk" href="${esc(g.google_maps)}" target="_blank" rel="noopener">mapa</a>`:''}</td></tr>`}).join('')
+  :`<tr><td colspan="5" class="muted">${esc(gpsMsg||'O GPS em tempo real fica no Mapa ao vivo (botão azul no topo).')}</td></tr>`;
+ drawGmap()}
+function drawGmap(){try{drawGmap0()}catch(e){window.__gmapErr=String(e&&e.message||e);diag('erro-desenho',{erroDesenho:window.__gmapErr})}}
+let MAPA=null,MAPANE=null,mapaErro='',vista=null,vistaManual=false;
+const bbox=arr=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(let i=0;i<arr.length;i+=2){const x=arr[i],y=arr[i+1];if(x<a)a=x;if(x>c)c=x;if(y<b)b=y;if(y>d)d=y}return [a,b,c,d]};
+const prep=lst=>lst.map(a=>({a,b:bbox(a)}));
+const carrega=(f,cb)=>fetch(f).then(r=>{if(!r.ok)throw new Error(f+' '+r.status);return r.json()}).then(m=>{cb(m);drawGmap()}).catch(e=>{mapaErro=String(e&&e.message||e)});
+carrega('mapa-jp.json',m=>{['m','p','s','t'].forEach(c=>m.ruas[c]=prep(m.ruas[c]));m.costa=prep(m.costa);m.rios=prep(m.rios);MAPA=m});
+carrega('mapa-ne.json',m=>{m.rod.m=prep(m.rod.m);m.rod.p=prep(m.rod.p);m.uf=prep(m.uf);MAPANE=m});
+const RUA={t:['#1f2b44',1],s:['#2a3856',1.4],p:['#364869',2.2],m:['#4b6390',3.2]};
+function enquadrar(pts,W,H){let la0=Math.min(...pts.map(g=>g.lat)),la1=Math.max(...pts.map(g=>g.lat)),lo0=Math.min(...pts.map(g=>g.lng)),lo1=Math.max(...pts.map(g=>g.lng));
+ const k=Math.cos((la0+la1)/2*Math.PI/180);const pad=1.25;let h=Math.max((la1-la0)*pad,0.04),w=Math.max((lo1-lo0)*k*pad,0.04);
+ const span=Math.max(h,w*H/W);return {cy:(la0+la1)/2,cx:(lo0+lo1)/2,span}}
+function drawGmap0(){const el=$('gmap');const svg=el.querySelector('svg');const W=el.clientWidth,H=el.clientHeight;if(!W)return;
+ const all=Object.values(gps).filter(g=>g.lat!=null&&g.lng!=null&&Math.abs(g.lat)>0.01);const routed=new Set(rotas.map(r=>r.placa));const inR=all.filter(g=>routed.has(g.placa));
+ const old=el.querySelector('.gpsoff');if(old)old.remove();
+ if(!all.length&&!MAPA&&!MAPANE){svg.innerHTML='';const d=document.createElement('div');d.className='gpsoff';d.innerHTML='<div><b>Mapa GPS</b></div>';d.firstChild.appendChild(document.createTextNode(gpsMsg||'Os caminhões aparecem no Mapa ao vivo (botão azul no topo).'));el.appendChild(d);$('gpsMapInfo').textContent='Fulltrack';return}
+ if(!vista||!vistaManual)vista=all.length?enquadrar(inR.length?inR:all,W,H):{cy:-7.13,cx:-34.87,span:0.22};
+ const k=Math.cos(vista.cy*Math.PI/180),sc=H/vista.span;
+ const X=lng=>W/2+(lng-vista.cx)*k*sc,Y=lat=>H/2-(lat-vista.cy)*sc;
+ let s='';
+ const lngMin=vista.cx-(W/2)/(k*sc),lngMax=vista.cx+(W/2)/(k*sc),latMin=vista.cy-vista.span/2,latMax=vista.cy+vista.span/2;
+ const camada=(M,lst,cor,lw,extra)=>{const[L0,A0]=M.origem,e=M.escala;const bx=[(lngMin-L0)*e,(latMin-A0)*e,(lngMax-L0)*e,(latMax-A0)*e];let d='';
+  for(const o of lst){const b=o.b;if(b[2]<bx[0]||b[0]>bx[2]||b[3]<bx[1]||b[1]>bx[3])continue;const a=o.a;for(let i=0;i<a.length;i+=2)d+=(i?'L':'M')+X(L0+a[i]/e).toFixed(1)+' '+Y(A0+a[i+1]/e).toFixed(1)}
+  if(d)s+=`<path d="${d}" stroke="${cor}" stroke-width="${lw}" fill="none" stroke-linecap="round" stroke-linejoin="round" ${extra||''}/>`};
+ const viz=(x,y)=>x>-40&&x<W+40&&y>-20&&y<H+20;
+ if(MAPANE){const M=MAPANE,[L0,A0]=M.origem,e=M.escala;
+  camada(M,M.uf,'#3a5a8a',1.3,'stroke-dasharray="6 4"');
+  if(vista.span<4)camada(M,M.rod.p,'#2c3a58',vista.span<1?1.6:1);
+  camada(M,M.rod.m,'#4b6390',vista.span<1?2.6:1.8);
+  if(vista.span>1.2)M.ufnome.forEach(([n,lx,ly])=>{const x=X(L0+lx/e),y=Y(A0+ly/e);if(viz(x,y))s+=`<text x="${x}" y="${y}" text-anchor="middle" style="fill:#3d4f72;font-size:22px;font-weight:700">${esc(n)}</text>`});
+  const jpVis=MAPA&&vista.span<0.35;
+  M.cid.forEach(([n,lx,ly,cidade])=>{const x=X(L0+lx/e),y=Y(A0+ly/e);if(!viz(x,y))return;if(!cidade&&vista.span>1.6)return;if(jpVis&&lx/e+L0>-35.1&&ly/e+A0>-7.4&&ly/e+A0<-6.93)return;
+   s+=`<circle cx="${x}" cy="${y}" r="${cidade?2.6:1.8}" fill="#7b8aa8"/><text x="${x+5}" y="${y-4}" style="fill:${cidade?'#a9b6cf':'#6f7f9c'};font-size:${cidade?12.5:11}px;font-weight:${cidade?600:400};paint-order:stroke;stroke:#0a1120;stroke-width:3px">${esc(n)}</text>`});
+  if(vista.span<1.2){const vistos=new Set();M.br.forEach(([n,lx,ly])=>{const x=X(L0+lx/e),y=Y(A0+ly/e);if(!viz(x,y))return;const key=n+Math.round(x/160)+'_'+Math.round(y/120);if(vistos.has(key))return;vistos.add(key);
+   s+=`<rect x="${x-17}" y="${y-8}" width="34" height="15" rx="3" fill="#0d1628" stroke="#4b6390"/><text x="${x}" y="${y+3.5}" text-anchor="middle" style="fill:#9fb0cf;font-size:9.5px;font-weight:700">${esc(n.replace(/^BR-/,'BR '))}</text>`})}}
+ if(MAPA&&vista.span<0.35){const[L0,A0]=MAPA.origem,e=MAPA.escala;
+  const zoomTerc=vista.span<0.16;
+  camada(MAPA,MAPA.rios,'#1d3f66',1.4);camada(MAPA,MAPA.costa,'#2f6aa8',2);
+  ['t','s','p','m'].forEach(c=>{if(c==='t'&&!zoomTerc)return;const[cor,lw]=RUA[c];camada(MAPA,MAPA.ruas[c],cor,lw)});
+  MAPA.lugares.forEach(([n,lx,ly,t])=>{const x=X(L0+lx/e),y=Y(A0+ly/e);if(!viz(x,y))return;const cid=t==='city'||t==='town';if(!cid&&vista.span>0.2)return;if(t==='neighbourhood'&&vista.span>0.07)return;
+   s+=`<text x="${x}" y="${y}" text-anchor="middle" style="fill:${cid?'#a9b6cf':'#5f6f8d'};font-size:${cid?13:11}px;font-weight:${cid?600:400};paint-order:stroke;stroke:#0a1120;stroke-width:3px">${esc(n)}</text>`});
+  if(vista.span<0.09)MAPA.nomes.forEach(([n,lx,ly])=>{const x=X(L0+lx/e),y=Y(A0+ly/e);if(!viz(x,y))return;s+=`<text x="${x}" y="${y-4}" text-anchor="middle" style="fill:#7f8fb0;font-size:10.5px;font-style:italic;paint-order:stroke;stroke:#0a1120;stroke-width:3px">${esc(short(n,28))}</text>`});
+ }
+ if(!MAPA&&!MAPANE){for(let i=1;i<6;i++){s+=`<line x1="${W*i/6}" x2="${W*i/6}" y1="0" y2="${H}" stroke="#16223b"/><line y1="${H*i/6}" y2="${H*i/6}" x1="0" x2="${W}" stroke="#16223b"/>`}}
+ const km=vista.span*(W/H)/k*111.32/4;const nice=[0.5,1,2,5,10,20,50,100,200,500,1000].find(x=>x>=km)||1000;const bar=nice/111.32*k*sc;
+ s+=`<line x1="16" x2="${16+bar}" y1="${H-16}" y2="${H-16}" stroke="#8b9ab6" stroke-width="3"/><text x="16" y="${H-24}">${nice} km</text>`;
+ if(MAPA||MAPANE)s+=`<text x="${W-8}" y="${H-8}" text-anchor="end" style="font-size:10px;fill:#56637d">${esc((MAPA||MAPANE).fonte)}</text>`;
+ const grupos=[];all.forEach(g=>{const x=X(g.lng),y=Y(g.lat);if(x<-60||x>W+60||y<-40||y>H+40)return;const gr=grupos.find(q=>Math.hypot(q.x-x,q.y-y)<26);if(gr)gr.v.push(g);else grupos.push({x,y,v:[g]})});
+ grupos.sort((a,b)=>a.y-b.y).forEach(({x,y,v})=>{
+  if(v.length===1){const g=v[0];const rot=routed.has(g.placa);const c=gpsColor(g.placa);const mv=(g.velocidade_kmh||0)>=3;
+   s+=`<g data-v="${esc(g.placa)}" style="cursor:pointer;opacity:${rot?1:.75}">${mv?`<circle cx="${x}" cy="${y}" r="14" fill="${c}" opacity=".2"/>`:''}<circle cx="${x}" cy="${y}" r="7" fill="${c}" stroke="#0a1120" stroke-width="2"/><rect x="${x-36}" y="${y-30}" width="72" height="19" rx="5" fill="#0d1628" stroke="${c}"/><text x="${x}" y="${y-16.5}" text-anchor="middle" style="fill:#e7edf7;font-weight:600;font-size:11.5px">${esc(plateLabel(g.placa))}</text></g>`;return}
+  const mv=v.some(g=>(g.velocidade_kmh||0)>=3),late=v.some(g=>isLate(vstate(g.placa)));const c=late?'var(--red)':mv?'var(--blue2)':'#94a3b8';
+  const nomes=v.map(g=>plateLabel(g.placa)).sort();const lab=nomes.slice(0,2).join(', ')+(nomes.length>2?' +'+(nomes.length-2):'');const lw=Math.max(80,lab.length*6.4+14);
+  const mesmo=Math.max(...v.map(g=>g.lat))-Math.min(...v.map(g=>g.lat))<0.0008&&Math.max(...v.map(g=>g.lng))-Math.min(...v.map(g=>g.lng))<0.0008;
+  s+=`<g data-grupo="${x.toFixed(0)},${y.toFixed(0)}" data-placas="${mesmo?esc(v.map(g=>g.placa).join('|')):''}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="13" fill="${c}" stroke="#0a1120" stroke-width="2"/><text x="${x}" y="${y+4.5}" text-anchor="middle" style="fill:#0a1120;font-weight:800;font-size:12.5px">${v.length}</text><rect x="${x-lw/2}" y="${y-36}" width="${lw}" height="19" rx="5" fill="#0d1628" stroke="${c}"/><text x="${x}" y="${y-22.5}" text-anchor="middle" style="fill:#e7edf7;font-weight:600;font-size:11px">${esc(lab)}</text></g>`});
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=s;
+ $('gpsMapInfo').textContent=(all.length?all.length+' no mapa'+(inR.length?' · '+inR.length+' roteirizados':''):'sem posições')+(gpsAt?' · '+hhmm(gpsAt):'')}
+/* zoom e arrastar */
+{const el=$('gmap');let drag=null,raf=0;const redraw=()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;drawGmap()})};
+ const zoom=(f,px,py)=>{if(!vista)return;const W=el.clientWidth,H=el.clientHeight,k=Math.cos(vista.cy*Math.PI/180),sc=H/vista.span;
+  const lng=vista.cx+(px-W/2)/(k*sc),lat=vista.cy-(py-H/2)/sc;const ns=Math.min(Math.max(vista.span*f,0.008),12);
+  const nsc=H/ns;vista={cx:lng-(px-W/2)/(k*nsc),cy:lat+(py-H/2)/nsc,span:ns};vistaManual=true;redraw()};
+ el.addEventListener('wheel',e=>{e.preventDefault();const r=el.getBoundingClientRect();zoom(e.deltaY>0?1.2:1/1.2,e.clientX-r.left,e.clientY-r.top)},{passive:false});
+ el.addEventListener('pointerdown',e=>{if(e.target.closest('g[data-v],g[data-grupo]'))return;drag={x:e.clientX,y:e.clientY,v:vista&&Object.assign({},vista)};el.setPointerCapture(e.pointerId);el.style.cursor='grabbing'});
+ el.addEventListener('pointermove',e=>{if(!drag||!drag.v)return;const H=el.clientHeight,k=Math.cos(drag.v.cy*Math.PI/180),sc=H/drag.v.span;vista={cx:drag.v.cx-(e.clientX-drag.x)/(k*sc),cy:drag.v.cy+(e.clientY-drag.y)/sc,span:drag.v.span};vistaManual=true;redraw()});
+ const fim=()=>{drag=null;el.style.cursor=''};el.addEventListener('pointerup',fim);el.addEventListener('pointercancel',fim);
+ window.mapaZoom=(f)=>zoom(f,el.clientWidth/2,el.clientHeight/2);window.mapaZoomEm=(f,x,y)=>{const W=el.clientWidth,H=el.clientHeight;zoom(f,x,y);if(!vista)return;const k=Math.cos(vista.cy*Math.PI/180),sc=H/vista.span;vista={cx:vista.cx+(x-W/2)/(k*sc),cy:vista.cy-(y-H/2)/sc,span:vista.span};drawGmap()};window.mapaEnquadrar=()=>{vistaManual=false;drawGmap()};}
+/* ---------- Senha da Fulltrack (página do conector) ---------- */
+let gpsCfg={};
+function renderSenha(){const u=gpsCfg.configUrl;const box=$('sBox');const pronto=u&&/^https:\/\//.test(u);
+ box.innerHTML=(pronto
+  ?`<ol style="margin:0 0 4px;padding-left:20px;line-height:1.7"><li>Toque em <b>Digitar a senha</b> abaixo.</li><li>Na tela que abrir, confira o usuário, digite a senha e toque em <b>Testar e salvar</b>.</li><li>Volte aqui e toque em <b>Ligar GPS</b>.</li></ol><a class="btn pri" style="display:block;text-align:center;text-decoration:none;padding:12px;margin-top:10px" href="${esc(u)}" target="_blank" rel="noopener">Digitar a senha da Fulltrack →</a>`
+  :`<div style="background:#3b2a0a;border:1px solid #6b4a10;color:#fde7b0;border-radius:10px;padding:12px 14px"><b style="color:#fff">Ainda não dá para digitar a senha.</b><br>A tela da senha fica no servidor do GPS (conector FULLTRACK - GPS), que ainda não foi instalado. Quando o desenvolvedor instalar, ele cadastra o endereço uma única vez em “Para quem instalou o conector”, logo abaixo, e este botão passa a abrir a tela da senha.</div>`)+
+ `<details style="margin-top:14px"${pronto?'':' open'}><summary class="muted" style="cursor:pointer;font-size:13px">Para quem instalou o conector</summary><label style="margin-top:10px">Endereço da tela de senha (https://SEU-DOMINIO/config/CHAVE)<input id="cfgUrl" value="${esc(u||'')}" placeholder="https://.../config/..." autocomplete="off"></label><div class="row" style="margin:8px 0 0;justify-content:flex-end"><button class="btn sm" id="cfgSave">Salvar endereço</button></div></details>`}
+function openSenha(){renderSenha();const d=$('dlgS');try{d.showModal()}catch(e){d.setAttribute('open','')}}
+async function saveCfg(){const v=$('cfgUrl').value.trim();if(v&&!/^https:\/\/[^\s]+\/config\/[A-Za-z0-9]{24,}$/.test(v)){flash('Endereço inválido: precisa começar com https:// e terminar em /config/ seguido da chave.',true);return}
+ if(!db)return;try{await db.collection('config').doc('gps').set({configUrl:v,atualizadoEm:nowIso()});gpsCfg.configUrl=v;renderSenha()}catch(e){flash('Não gravou o endereço ('+(e.code||e.message)+').',true)}}
+function renderAll(){const d=new Date(dia+'T12:00').toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+ $('hSub').textContent=d+' · '+rotas.length+' rotas · '+allPlacas().length+' veículos';
+ renderKpis();renderPlates();renderGps();renderCurso();drawMap();renderGantt();renderTempos();drawDonut();renderRotas();renderFrota();
+ if(view==='motorista')renderDrv();if(openPlaca&&$('dlgV').open){const y=$('dlgV').scrollTop;openVeh(openPlaca);$('dlgV').scrollTop=y}}
+const ro=new ResizeObserver(()=>{drawMap();drawDonut();drawGmap()});[mapEl,dnEl,$('gmap')].forEach(e=>ro.observe(e));
+
+/* ---------- writes ---------- */
+function flash(t,err){const m=$('impMsg');m.hidden=false;m.className='msg'+(err?' err':'');m.textContent=t}
+async function act(id,a,ag){const r=rotas.find(x=>x.id===id);if(!r||!db)return;const now=nowIso();let patch={};
+ if(['saida','chegDest','saiDest','chegBase'].includes(a))patch[a==='saida'?'saidaBase':a]=now;
+ else{const ps=(r.paradas||[]).map(p=>Object.assign({},p));const p=ps.find(x=>String(x.ag)===String(ag));if(!p)return;
+  if(a==='ini')p.ini=now;else if(a==='fim'){p.fim=now;if(!p.ini)p.ini=now}else if(a==='pular')p.pulada=true;patch.paradas=ps}
+ patch.atualizadoEm=now;try{await db.collection('rotas').doc(id).update(patch)}catch(e){flash('Não foi possível gravar: '+(e.code||e.message),true)}}
+async function setOps(p,patch){if(!db)return;try{await db.collection('ops').doc(p).set(Object.assign({},ops[p]||{},patch))}catch(e){flash('Não foi possível gravar: '+(e.code||e.message),true)}}
+
+/* ---------- SISGR sync ---------- */
+const mcpErr=(e,n)=>({server_not_connected:`o conector “${n}” não foi encontrado nesta conta do claude.ai (Configurações → Conectores) com esse nome exato`,needs_reauth:`o conector “${n}” precisa ser reconectado em claude.ai → Configurações → Conectores`,not_in_manifest:`o acesso ao “${n}” não foi liberado para este painel (menu Permissões do artifact)`,approval_required:`falta aprovar o acesso ao “${n}”: toque em Sincronizar e confirme`,consent_required:`falta aprovar o acesso ao “${n}”: toque em Sincronizar e confirme`,selection_required:`há mais de um conector “${n}”: escolha qual usar no aviso do claude.ai`,server_unavailable:`o SISGR ${n} não respondeu agora`,blocked_by_policy:`a organização bloqueou o conector “${n}”`,tool_error:`o SISGR ${n} respondeu com erro (${e&&e.message||''})`,not_granted:'os conectores não estão liberados nesta visualização',capability_disabled:'os conectores não funcionam nesta visualização'}[e&&e.code]||`falha no ${n} (${(e&&e.code)||'erro'}: ${(e&&e.message)||''})`);
+let syncing=false,lastSyncOk=false;
+async function logSync(res){if(!db)return;try{await db.collection('config').doc('sync').set({quando:nowIso(),dia,resultado:res})}catch(e){}}
+async function sync(auto){if(syncing)return;syncing=true;const b=$('btnSync');b.disabled=true;
+ if(!auto)flash('Sincronizando com o SISGR da Avance e da Waste ('+dia.split('-').reverse().join('/')+')…');let res=[];
+ try{const r=await fetch('api/sync?dia='+dia,{method:'POST'});const j=await r.json();res=j.resultado||[{base:'-',ok:false,msg:j.erro||('HTTP '+r.status)}]}
+ catch(e){res=[{base:'-',ok:false,msg:'sem conexão com o servidor ('+(e.message||e)+')'}]}
+ finally{lastSyncOk=res.length>0&&res.every(r=>r.ok);const hr=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  const txt=res.map(r=>r.ok?`${r.base}: ${r.rotas} rota(s)${r.novas?' ('+r.novas+' nova(s))':''}`:`${r.base}: ${r.msg}`).join(' · ');
+  flash((lastSyncOk?'Sincronizado às '+hr+' · ':'Sincronização com problema às '+hr+' · ')+txt,!lastSyncOk);
+  $('btnSync').textContent=lastSyncOk?'Sincronizado '+hr:'Sincronizar SISGR';syncing=false;b.disabled=false}}
+async function syncClaude(auto){if(syncing)return;syncing=true;const b=$('btnSync');b.disabled=true;if(!auto)flash('Conectando ao SISGR e buscando rotas de '+dia.split('-').reverse().join('/')+'…');
+ const res=[];
+ try{
+  const mcp=await useCap('mcp');
+  if(!mcp||!db){const m=window.claude?'Os conectores do SISGR não estão disponíveis nesta visualização. Abra o painel pelo link do claude.ai no navegador.':'Este é o arquivo do computador, sem conexão. Abra o painel online: '+ONLINE;if(!auto)flash(m,true);res.push({base:'-',ok:false,code:'mcp_indisponivel',msg:m});return}
+  const perms=await useCap('permissions');
+  listed=null;
+  for(const S0 of SERVERS){const S=Object.assign({},S0,{s:await nameFor(mcp,S0)});
+   if(perms&&!auto){flash('Pedindo acesso ao conector “'+S.s+'”… confirme no aviso do claude.ai.');try{await perms.request(['mcp:'+S.s])}catch(e){}}
+   let st='?';if(perms){st=await perms.state('mcp:'+S.s).catch(()=>'unavailable')}
+   if(st==='denied'){res.push({base:S.n,ok:false,code:'denied',msg:`acesso ao “${S.s}” recusado neste painel (menu Permissões do artifact)`});continue}
+   for(let tent=0;tent<3;tent++){try{const ids=[];
+    for(let off=0;off<400;off+=100){const arr=(await mcp.callTool(S.s,'list-rotas-tool',{limit:100,offset:off},{cache:false})).payload;if(!Array.isArray(arr))break;arr.forEach(x=>{if(x.dia===dia)ids.push(x.id)});if(arr.length<100||arr.some(x=>x.dia<dia))break}
+    let n=0,novas=0;
+    for(const id of ids){const rt=(await mcp.callTool(S.s,'get-rota-tool',{id},{cache:false})).payload||{};const docId=S.p+'-'+id;const old=rotas.find(x=>x.id===docId);if(!old)novas++;const o=old||{};
+     const ps=[];for(const it of rt.items||[]){const op=(o.paradas||[]).find(p=>String(p.ag)===String(it.agendamento_id));
+      if(op&&op.ini&&op.fim&&op.cliente){ps.push(Object.assign({},op,{seq:it.ordem}));continue}
+      const a=(await mcp.callTool(S.s,'get-agendamento-tool',{id:it.agendamento_id},{cache:false})).payload||{};const q=op||{};
+      ps.push({ag:it.agendamento_id,seq:it.ordem,cliente:(a.geradora&&a.geradora.nome)||q.cliente||'Gerador',ini:sisgrIso(a.inicioAtendimento)||q.ini||null,fim:sisgrIso(a.fimAtendimento)||q.fim||null,pulada:!!q.pulada})}
+     const body=Object.assign({},o,{data:dia,base:S.n,rotaId:id,placa:(rt.vehicle&&rt.vehicle.placa)||'SEM-PLACA',motorista:(rt.driver&&rt.driver.nome)||'',destino:o.destino||S.dest,paradas:ps,sync:nowIso()});delete body.id;
+     await db.collection('rotas').doc(docId).set(body);n++}
+    res.push({base:S.n,ok:true,rotas:n,novas,conector:S.s});break}
+   catch(e){if(tent<2&&e&&(e.retryable||e.code==='approval_required'||e.code==='consent_required')){flash('Aguardando o claude.ai confirmar o acesso ao “'+S.s+'”… (tentativa '+(tent+2)+' de 3)');await new Promise(r=>setTimeout(r,Math.min(Math.max(e.retryAfterMs||4000,2000),20000)));continue}
+    res.push({base:S.n,ok:false,code:(e&&e.code)||'erro',msg:mcpErr(e,S.s)});break}}}
+ }catch(e){res.push({base:'-',ok:false,code:(e&&e.code)||'erro',msg:String((e&&e.message)||e)})}
+ finally{
+  lastSyncOk=res.length>0&&res.every(r=>r.ok);
+  const hr=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  const txt=res.map(r=>r.ok?`${r.base}: ${r.rotas} rota(s)${r.novas?' ('+r.novas+' nova(s))':''}`:`${r.base}: ${r.msg}`).join(' · ');
+  if(!auto||!lastSyncOk)flash((lastSyncOk?'Sincronizado às '+hr+' · ':'Sincronização com problema às '+hr+' · ')+txt,!lastSyncOk);
+  $('btnSync').textContent=lastSyncOk?'Sincronizado '+hr:'Sincronizar SISGR';
+  await logSync(res);syncing=false;b.disabled=false}}
+$('btnSync').onclick=()=>sync(false);
+
+
+/* ---------- manual route ---------- */
+$('btnNova').onclick=()=>{$('fPlaca').innerHTML=allPlacas().map(p=>`<option>${esc(p)}</option>`).join('');$('fErr').hidden=true;try{$('dlg').showModal()}catch(e){$('dlg').setAttribute('open','')}};
+$('fCancel').onclick=()=>$('dlg').close();
+$('fRota').addEventListener('submit',async ev=>{ev.preventDefault();if(!db)return;const cl=$('fCli').value.split('\n').map(s=>s.trim()).filter(Boolean);
+ if(!cl.length){$('fErr').hidden=false;$('fErr').textContent='Informe ao menos um cliente.';return}
+ const id=Date.now()%1e7;try{await db.collection('rotas').doc('m-'+id).set({data:dia,base:'Manual',rotaId:id,placa:$('fPlaca').value,motorista:$('fMot').value.trim(),destino:$('fDest').value.trim(),paradas:cl.map((c,i)=>({ag:'m'+i,seq:i+1,cliente:c,ini:null,fim:null})),criadoEm:nowIso()});$('dlg').close();$('fCli').value=''}
+ catch(e){$('fErr').hidden=false;$('fErr').textContent='Não gravou ('+(e.code||e.message)+').'}});
+
+/* ---------- events ---------- */
+function tab(k){view=k;document.querySelectorAll('aside button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===k));['geral','rotas','motorista','frota'].forEach(x=>$('p-'+x).hidden=x!==k);$('hTit').textContent=TITLES[k];if(k==='motorista')renderDrv();if(k==='geral'){drawMap();drawDonut()}}
+function setMax(on){const c=$('gcard');c.classList.toggle('max',on);$('btnFull').textContent=on?'Fechar mapa grande':'Tela cheia';setTimeout(()=>{drawGmap();diag('tela-cheia',{erroDesenho:window.__gmapErr||''})},300)}
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)setMax(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('gcard').classList.contains('max'))setMax(false)});
+document.addEventListener('click',e=>{const t=e.target.closest('button,[data-v],[data-grupo]');if(!t)return;
+ if(t.dataset.act){act(t.dataset.act,t.dataset.a,t.dataset.ag);return}
+ if(t.dataset.t){tab(t.dataset.t);return}
+ if(t.dataset.prob){const v=(t.closest('#vBox,#drvBox').querySelector('#probIn')||{}).value;if(v&&v.trim())setOps(t.dataset.prob,{problema:v.trim(),problemaEm:nowIso()});return}
+ if(t.dataset.probclr){setOps(t.dataset.probclr,{problema:''});return}
+ if(t.dataset.man){const p=t.dataset.man,on=(ops[p]||{}).etapa==='manut';setOps(p,{etapa:on?'':'manut',desde:nowIso()});return}
+ if(t.id==='vClose'){$('dlgV').close();return}
+ if(t.dataset&&t.dataset.fecha){$('mapLista').hidden=true;return}
+ if(t.dataset&&t.dataset.grupo){if(t.dataset.placas){const m=$('mapLista');m.hidden=false;m.innerHTML='<b>Veículos no mesmo ponto:</b> '+t.dataset.placas.split('|').map(p=>`<button class="btn sm" data-v="${esc(p)}">${esc(plateLabel(p))}</button>`).join(' ')+' <button class="btn sm" data-fecha="1" aria-label="Fechar">×</button>';return}const[px,py]=t.dataset.grupo.split(',').map(Number);mapaZoomEm(1/3,px,py);return}
+ if(t.dataset.z){t.dataset.z==='in'?mapaZoom(1/1.5):t.dataset.z==='out'?mapaZoom(1.5):mapaEnquadrar();return}
+ if(t.id==='btnGps'){startGps(true);return}
+ if(t.id==='btnPerm'){(async()=>{const perms=await useCap('permissions');if(!perms){flash('Abra o menu do artifact no topo do claude.ai → Permissões e ligue o FULLTRACK - GPS.',true);return}try{await perms.manage()}catch(e){flash('Abra o menu do artifact no topo do claude.ai (seta ao lado do nome) → Permissões e ligue o FULLTRACK - GPS.',true);return}const st=await perms.state('mcp:'+GPS).catch(()=>'?');diag('apos-permissoes',{estado:st});startGps(true)})();return}
+ if(t.dataset.senha){openSenha();return}
+ if(t.id==='sClose'){$('dlgS').close();return}
+ if(t.id==='cfgSave'){saveCfg();return}
+ if(t.id==='btnFull'){const c=$('gcard');const on=!c.classList.contains('max');setMax(on);try{if(on&&c.requestFullscreen&&!document.fullscreenElement)c.requestFullscreen().catch(()=>{});else if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{})}catch(x){}return}
+ if(t.dataset.v&&!t.closest('#vBox,#drvBox')){openVeh(t.dataset.v);const ml=$('mapLista');if(ml)ml.hidden=true}});
+document.addEventListener('change',e=>{const i=e.target;if(i.dataset&&i.dataset.dest&&db){db.collection('rotas').doc(i.dataset.dest).update({destino:i.value.trim()}).catch(x=>flash('Não gravou o destino ('+x.code+')',true))}});
+$('drvPlaca').onchange=e=>{drvPlaca=e.target.value;try{localStorage.setItem('rf-placa',drvPlaca)}catch(x){}renderDrv()};
+$('dia').value=dia;$('dia').onchange=e=>{dia=e.target.value||hoje();subRot();renderAll()};
+function fromHash(){const h=decodeURIComponent(location.hash.slice(1));if(/^[A-Z0-9-]{6,9}$/.test(h)&&allPlacas().includes(h)&&openPlaca!==h)openVeh(h)}
+window.addEventListener('hashchange',fromHash);
+setInterval(()=>{renderKpis();renderPlates();renderGps();renderCurso();drawMap();renderGantt();renderTempos()},30000);
+
+/* ---------- live data ---------- */
+function live(on,t){$('dot').className='dot'+(on?' on':'');$('liveTxt').textContent=t}
+const stamp=()=>live(true,'Ao vivo · '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
+let hashDone=false;
+async function autoStart(){try{const perms=await useCap('permissions');if(!perms)return;const st=await Promise.all(ALLNAMES.map(n=>perms.state('mcp:'+n).catch(()=>'unavailable')));if(st.filter(x=>x==='granted').length>=2)sync(true);}catch(e){}}
+function subRot(){if(!db)return;if(unRot)unRot();rotas=[];unRot=db.collection('rotas').where('data','==',dia).onSnapshot(s=>{rotas=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));stamp();renderAll();if(!hashDone&&!s.metadata.fromCache){hashDone=true;fromHash();autoStart()}},e=>live(false,'Rotas indisponíveis ('+e.code+')'))}
+renderAll();
+if(!window.claude){$('offline').hidden=false;live(false,'Arquivo local, sem conexão');const b=$('btnSync');b.textContent='Abrir painel online';b.classList.add('pri');b.onclick=()=>{location.href=ONLINE}}
+(async()=>{const timer=setTimeout(()=>live(false,'Sem conexão com a base ainda'),10000);
+ db=await useCap('db');if(!db){clearTimeout(timer);live(false,'Abra no claude.ai para operar ao vivo');return}
+ db.collection('frota').onSnapshot(s=>{frota={};s.docs.forEach(d=>frota[d.id]=Object.assign({placa:d.id},d.data()));if(!s.metadata.fromCache)clearTimeout(timer);renderAll()},e=>{clearTimeout(timer);live(false,'Frota indisponível ('+e.code+')')});
+ db.collection('config').doc('gps').onSnapshot(d=>{gpsCfg=d.exists?d.data():{};if($('dlgS').open)renderSenha()},()=>{});
+ db.collection('config').doc('gps').onSnapshot(d=>{const u=d.exists&&d.data().liveUrl;const a=$('btnLive'),c=$('gLiveCta');if(u&&/^https:\/\//.test(u)){a.href=u;a.hidden=false;c.href=u}else a.hidden=true;liveOk=!!(u&&/^https:\/\//.test(u));renderGps()},()=>{});
+ db.doc('gps/atual').onSnapshot(d=>{if(!d.exists)return;gpsCentral=d.data();onGps(gpsCentral,'central')},()=>{});
+ db.collection('ops').onSnapshot(s=>{ops={};s.docs.forEach(d=>ops[d.id]=d.data());renderAll()},()=>{});
+ subRot()})();
+}
+</script>
+
+</body></html>
