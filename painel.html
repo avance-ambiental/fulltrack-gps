@@ -196,7 +196,7 @@ dialog .in{padding:18px}
     <div class="kpis" id="kpis"></div>
     <div class="card"><h2>Frota agora <em>toque na placa para abrir</em></h2><div class="plates" id="plates"></div></div>
     <div class="g2">
-      <div class="card" id="gcard"><h2>Mapa GPS · setor roteirizado <em><span id="gpsMapInfo">Fulltrack</span><button class="btn sm" id="btnFull">Tela cheia</button></em></h2><div class="fig" id="gmap" style="min-height:360px;touch-action:none"><svg></svg><div id="mapLista" class="maplista" hidden></div><a id="gLiveCta" class="btn pri" hidden target="_blank" rel="noopener" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;text-decoration:none;padding:12px 18px;font-size:15px">Abrir Mapa ao vivo ↗</a><div class="mapctl"><button class="btn sm" data-z="in" aria-label="Aproximar">+</button><button class="btn sm" data-z="out" aria-label="Afastar">−</button><button class="btn sm" data-z="fit">Enquadrar</button></div></div></div>
+      <div class="card" id="gcard"><h2>Mapa GPS · setor roteirizado <em><span id="gpsMapInfo">Fulltrack</span><button class="btn sm" id="btnFull">Tela cheia</button></em></h2><div class="fig" id="gmap" style="min-height:360px;touch-action:none"><svg></svg><div id="mapLista" class="maplista" hidden></div><a id="gLiveCta" class="btn pri" hidden target="_blank" rel="noopener" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;text-decoration:none;padding:12px 18px;font-size:15px">Abrir GPS do setor roteirizado ↗</a><div class="mapctl"><button class="btn sm" data-z="in" aria-label="Aproximar">+</button><button class="btn sm" data-z="out" aria-label="Afastar">−</button><button class="btn sm" data-z="fit">Enquadrar</button></div></div></div>
       <div class="card"><h2>Posição dos veículos <em id="gpsListInfo"></em></h2><div class="scroll"><table><thead><tr><th>Veículo</th><th class="n">Vel.</th><th>Ignição</th><th class="n">GPS há</th><th>Onde</th></tr></thead><tbody id="tbGps"></tbody></table></div></div>
     </div>
     <div class="g2">
@@ -559,7 +559,7 @@ if(!window.L){const el=$('gmap');let drag=null,raf=0;const redraw=()=>{if(raf)re
   const lng=vista.cx+(px-W/2)/(k*sc),lat=vista.cy-(py-H/2)/sc;const ns=Math.min(Math.max(vista.span*f,0.008),12);
   const nsc=H/ns;vista={cx:lng-(px-W/2)/(k*nsc),cy:lat+(py-H/2)/nsc,span:ns};vistaManual=true;redraw()};
  el.addEventListener('wheel',e=>{e.preventDefault();const r=el.getBoundingClientRect();zoom(e.deltaY>0?1.2:1/1.2,e.clientX-r.left,e.clientY-r.top)},{passive:false});
- el.addEventListener('pointerdown',e=>{if(e.target.closest('g[data-v],g[data-grupo]'))return;drag={x:e.clientX,y:e.clientY,v:vista&&Object.assign({},vista)};el.setPointerCapture(e.pointerId);el.style.cursor='grabbing'});
+ el.addEventListener('pointerdown',e=>{if(e.target.closest('g[data-v],g[data-grupo],a,button,.maplista,.mapctl'))return;drag={x:e.clientX,y:e.clientY,v:vista&&Object.assign({},vista)};el.setPointerCapture(e.pointerId);el.style.cursor='grabbing'});
  el.addEventListener('pointermove',e=>{if(!drag||!drag.v)return;const H=el.clientHeight,k=Math.cos(drag.v.cy*Math.PI/180),sc=H/drag.v.span;vista={cx:drag.v.cx-(e.clientX-drag.x)/(k*sc),cy:drag.v.cy+(e.clientY-drag.y)/sc,span:drag.v.span};vistaManual=true;redraw()});
  const fim=()=>{drag=null;el.style.cursor=''};el.addEventListener('pointerup',fim);el.addEventListener('pointercancel',fim);
  window.mapaZoom=(f)=>zoom(f,el.clientWidth/2,el.clientHeight/2);window.mapaZoomEm=(f,x,y)=>{const W=el.clientWidth,H=el.clientHeight;zoom(f,x,y);if(!vista)return;const k=Math.cos(vista.cy*Math.PI/180),sc=H/vista.span;vista={cx:vista.cx+(x-W/2)/(k*sc),cy:vista.cy-(y-H/2)/sc,span:vista.span};drawGmap()};window.mapaEnquadrar=()=>{vistaManual=false;drawGmap()};}
@@ -684,7 +684,7 @@ if(!window.claude){$('offline').hidden=false;live(false,'Arquivo local, sem cone
  db=await useCap('db');if(!db){clearTimeout(timer);live(false,'Abra no claude.ai para operar ao vivo');return}
  db.collection('frota').onSnapshot(s=>{frota={};s.docs.forEach(d=>frota[d.id]=Object.assign({placa:d.id},d.data()));if(!s.metadata.fromCache)clearTimeout(timer);renderAll()},e=>{clearTimeout(timer);live(false,'Frota indisponível ('+e.code+')')});
  db.collection('config').doc('gps').onSnapshot(d=>{gpsCfg=d.exists?d.data():{};if($('dlgS').open)renderSenha()},()=>{});
- db.collection('config').doc('gps').onSnapshot(d=>{const u=d.exists&&d.data().liveUrl;const a=$('btnLive'),c=$('gLiveCta');if(u&&/^https:\/\//.test(u)){a.href=u;a.hidden=false;c.href=u}else a.hidden=true;liveOk=!!(u&&/^https:\/\//.test(u));renderGps()},()=>{});
+ db.collection('config').doc('gps').onSnapshot(d=>{const u=d.exists&&d.data().liveUrl;const a=$('btnLive'),c=$('gLiveCta');if(u&&/^https:\/\//.test(u)){a.href=u;a.hidden=false;c.href=u.replace('/mapa/','/app/')}else a.hidden=true;liveOk=!!(u&&/^https:\/\//.test(u));renderGps()},()=>{});
  db.doc('gps/atual').onSnapshot(d=>{if(!d.exists)return;gpsCentral=d.data();onGps(gpsCentral,'central')},()=>{});
  db.collection('ops').onSnapshot(s=>{ops={};s.docs.forEach(d=>ops[d.id]=d.data());renderAll()},()=>{});
  subRot()})();
