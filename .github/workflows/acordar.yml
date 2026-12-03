@@ -1,0 +1,14 @@
+# Mantém o servidor do Render acordado no horário da operação, para a sincronização
+# automática com o SISGR (Avance e Waste) não parar. Horários em UTC (08–23 UTC = 05–20 em Brasília).
+name: Manter Rota Fácil acordado
+on:
+  schedule:
+    - cron: "*/10 8-23 * * *"
+  workflow_dispatch:
+jobs:
+  acordar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Chamar o servidor
+        run: curl -fsS --max-time 150 https://fulltrack-gps.onrender.com/health || true
