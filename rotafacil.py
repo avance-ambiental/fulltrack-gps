@@ -1,0 +1,482 @@
+"""Rota Fácil fora do Claude: painel, banco de dados e sincronização automática com o SISGR.
+
+- Guarda frota, ops, rotas e config num banco Postgres (DATABASE_URL) ou, sem ele, num arquivo JSON local.
+- Autoriza o acesso ao SISGR da Avance e da Waste uma única vez (OAuth com renovação automática).
+- Sincroniza as rotas do dia das duas bases a cada SYNC_MINUTOS, sem depender do Claude nem de nenhum computador.
+
+Rotas (todas exigem a chave secreta, menos o retorno do SISGR, protegido pelo "state"):
+  /app/<chave>/                     painel
+  /app/<chave>/api/col/<colecao>    lista documentos (?campo=&valor= para filtrar)
+  /app/<chave>/api/doc/<col>/<id>   lê (GET), grava (PUT), mescla (PATCH), apaga (DELETE)
+  /app/<chave>/api/sync             sincroniza agora (POST, ?dia=AAAA-MM-DD)
+  /app/<chave>/api/sisgr            situação da autorização de cada base
+  /app/<chave>/api/importar         importa documentos (POST {colecao: {id: dados}})
+  /app/<chave>/sisgr/<a|w>/conectar inicia a autorização no SISGR
+  /sisgr/retorno                    volta do SISGR depois da autorização
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import threading
+import time
+import traceback
+import urllib.parse
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable
+
+import httpx
+from starlette.requests import Request
+from starlette.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+
+BR = timezone(timedelta(hours=-3))
+_AQUI = os.path.dirname(os.path.abspath(__file__))
+SYNC_MINUTOS = int(os.environ.get("SYNC_MINUTOS", "10"))
+HORA_INI, HORA_FIM = 5, 21  # sincroniza automaticamente entre 05:00 e 20:59 (Brasília)
+
+BASES = {
+    "a": {"nome": "Avance", "host": os.environ.get("SISGR_AVANCE", "https://avance.sisgr.com"), "dest": "Aterro sanitário"},
+    "w": {"nome": "Waste", "host": os.environ.get("SISGR_WASTE", "https://wasteconde.sisgr.com"), "dest": "Destinação final – Base"},
+}
+COLECOES = {"frota", "ops", "rotas", "config", "diag"}
+
+
+def agora() -> str:
+    return datetime.now(BR).isoformat(timespec="seconds")
+
+
+def hoje() -> str:
+    return datetime.now(BR).strftime("%Y-%m-%d")
+
+
+# ---------------------------------------------------------------- banco
+class Banco:
+    """Tudo fica em memória (instância única) e é gravado no Postgres ou num arquivo a cada alteração."""
+
+    def __init__(self) -> None:
+        self.url = os.environ.get("DATABASE_URL", "").strip()
+        self.arquivo = os.environ.get("ROTAFACIL_FILE", "/tmp/rotafacil.json")
+        self.lock = threading.RLock()
+        self.dados: dict[str, dict[str, Any]] = {}
+        self.conn = None
+        self.tipo = "postgres" if self.url else "arquivo"
+        self._carregar()
+
+    def _pg(self):
+        import psycopg
+        if self.conn is None or self.conn.closed:
+            self.conn = psycopg.connect(self.url, autocommit=True, connect_timeout=20)
+        return self.conn
+
+    def _pg_exec(self, sql: str, args: tuple = (), buscar: bool = False):
+        for tentativa in range(2):
+            try:
+                with self._pg().cursor() as cur:
+                    cur.execute(sql, args)
+                    return cur.fetchall() if buscar else None
+            except Exception:
+                self.conn = None
+                if tentativa:
+                    raise
+
+    def _carregar(self) -> None:
+        with self.lock:
+            if self.url:
+                self._pg_exec("""create table if not exists rf_docs(
+                    col text not null, id text not null, data jsonb not null,
+                    atualizado timestamptz not null default now(), primary key(col, id))""")
+                for col, id_, data in self._pg_exec("select col, id, data from rf_docs", buscar=True) or []:
+                    self.dados.setdefault(col, {})[id_] = data if isinstance(data, dict) else json.loads(data)
+            elif os.path.exists(self.arquivo):
+                with open(self.arquivo, encoding="utf-8") as f:
+                    self.dados = json.load(f)
+        print(f"Rota Fácil: banco {self.tipo} com", sum(len(v) for v in self.dados.values()), "documentos", flush=True)
+
+    def _persistir(self, col: str, id_: str, data: dict | None) -> None:
+        if self.url:
+            if data is None:
+                self._pg_exec("delete from rf_docs where col=%s and id=%s", (col, id_))
+            else:
+                self._pg_exec("""insert into rf_docs(col, id, data, atualizado) values(%s, %s, %s::jsonb, now())
+                    on conflict(col, id) do update set data=excluded.data, atualizado=now()""",
+                              (col, id_, json.dumps(data, ensure_ascii=False)))
+        else:
+            tmp = self.arquivo + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(self.dados, f, ensure_ascii=False)
+            os.replace(tmp, self.arquivo)
+
+    def get(self, col: str, id_: str) -> dict | None:
+        with self.lock:
+            d = self.dados.get(col, {}).get(id_)
+            return json.loads(json.dumps(d)) if d is not None else None
+
+    def lista(self, col: str, campo: str | None = None, valor: str | None = None) -> list[dict]:
+        with self.lock:
+            itens = self.dados.get(col, {})
+            out = [{"id": k, "data": v} for k, v in itens.items()
+                   if campo is None or str(v.get(campo)) == str(valor)]
+            return json.loads(json.dumps(out))
+
+    def set(self, col: str, id_: str, data: dict) -> None:
+        with self.lock:
+            self.dados.setdefault(col, {})[id_] = data
+            self._persistir(col, id_, data)
+
+    def update(self, col: str, id_: str, patch: dict) -> None:
+        with self.lock:
+            atual = dict(self.dados.get(col, {}).get(id_) or {})
+            atual.update(patch)
+            self.set(col, id_, atual)
+
+    def delete(self, col: str, id_: str) -> None:
+        with self.lock:
+            self.dados.get(col, {}).pop(id_, None)
+            self._persistir(col, id_, None)
+
+
+banco: Banco | None = None
+
+
+# ---------------------------------------------------------------- SISGR: autorização
+CALLBACK = ""
+_pendentes: dict[str, dict] = {}
+
+
+def _b64(b: bytes) -> str:
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+def _cred(p: str) -> dict:
+    return banco.get("_sisgr", p) or {}
+
+
+def _salvar_cred(p: str, **campos) -> None:
+    c = _cred(p)
+    c.update(campos)
+    banco.set("_sisgr", p, c)
+
+
+def _registrar_cliente(p: str) -> str:
+    c = _cred(p)
+    if c.get("client_id") and c.get("redirect") == CALLBACK:
+        return c["client_id"]
+    host = BASES[p]["host"]
+    r = httpx.post(host + "/oauth/register", timeout=30, json={
+        "client_name": "Rota Fácil (servidor)",
+        "redirect_uris": [CALLBACK],
+        "grant_types": ["authorization_code", "refresh_token"],
+        "response_types": ["code"],
+        "token_endpoint_auth_method": "none",
+        "scope": "mcp:use",
+    })
+    r.raise_for_status()
+    j = r.json()
+    _salvar_cred(p, client_id=j["client_id"], client_secret=j.get("client_secret"), redirect=CALLBACK)
+    return j["client_id"]
+
+
+def _token_req(p: str, dados: dict) -> dict:
+    c = _cred(p)
+    host = BASES[p]["host"]
+    dados = dict(dados, client_id=c["client_id"], resource=host + "/mcp/sisgr")
+    if c.get("client_secret"):
+        dados["client_secret"] = c["client_secret"]
+    r = httpx.post(host + "/oauth/token", data=dados, timeout=30, headers={"Accept": "application/json"})
+    if r.status_code >= 400:
+        raise RuntimeError(f"SISGR {BASES[p]['nome']} recusou o token ({r.status_code}): {r.text[:200]}")
+    j = r.json()
+    _salvar_cred(p, access_token=j["access_token"],
+                 refresh_token=j.get("refresh_token") or c.get("refresh_token"),
+                 expira=time.time() + int(j.get("expires_in") or 3600), erro=None)
+    return j
+
+
+def _token(p: str, forcar: bool = False) -> str:
+    c = _cred(p)
+    if not c.get("refresh_token") and not c.get("access_token"):
+        raise RuntimeError(f"SISGR {BASES[p]['nome']} ainda não foi autorizado (botão Conectar no painel)")
+    if forcar or not c.get("access_token") or c.get("expira", 0) < time.time() + 120:
+        if not c.get("refresh_token"):
+            raise RuntimeError(f"a autorização do SISGR {BASES[p]['nome']} venceu; conecte de novo")
+        try:
+            _token_req(p, {"grant_type": "refresh_token", "refresh_token": c["refresh_token"]})
+        except Exception as e:
+            _salvar_cred(p, erro=str(e)[:300])
+            raise
+    return _cred(p)["access_token"]
+
+
+# ---------------------------------------------------------------- SISGR: chamadas MCP
+class Sessao:
+    def __init__(self, p: str):
+        self.p = p
+        self.url = BASES[p]["host"] + "/mcp/sisgr"
+
+    async def __aenter__(self):
+        from contextlib import AsyncExitStack
+        from mcp import ClientSession
+        from mcp.client.streamable_http import streamablehttp_client
+        for tentativa in range(2):
+            self.pilha = AsyncExitStack()
+            try:
+                tok = await asyncio.to_thread(_token, self.p, tentativa > 0)
+                r, w, _ = await self.pilha.enter_async_context(
+                    streamablehttp_client(self.url, headers={"Authorization": "Bearer " + tok}, timeout=60))
+                self.s = await self.pilha.enter_async_context(ClientSession(r, w))
+                await self.s.initialize()
+                return self
+            except BaseException as e:
+                await self.pilha.aclose()
+                if tentativa or "401" not in repr(e):
+                    raise
+        raise RuntimeError("falha ao conectar")
+
+    async def __aexit__(self, *a):
+        await self.pilha.aclose()
+
+    async def tool(self, nome: str, args: dict) -> Any:
+        res = await self.s.call_tool(nome, args)
+        texto = res.content[0].text if res.content and hasattr(res.content[0], "text") else ""
+        if res.isError:
+            raise RuntimeError(f"{nome}: {texto[:200]}")
+        if texto:
+            try:
+                return json.loads(texto)
+            except ValueError:
+                pass
+        sc = res.structuredContent
+        if isinstance(sc, dict) and set(sc) == {"result"}:
+            return sc["result"]
+        return sc
+
+
+def _sisgr_iso(s: Any) -> str | None:
+    return (str(s).replace(" ", "T") + "-03:00") if s else None
+
+
+async def _sync_base(p: str, dia: str) -> dict:
+    B = BASES[p]
+    async with Sessao(p) as s:
+        ids: list = []
+        for off in range(0, 400, 100):
+            arr = await s.tool("list-rotas-tool", {"limit": 100, "offset": off})
+            if not isinstance(arr, list):
+                break
+            ids += [x["id"] for x in arr if x.get("dia") == dia]
+            if len(arr) < 100 or any((x.get("dia") or "9999") < dia for x in arr):
+                break
+        n = novas = 0
+        for id_ in ids:
+            rt = await s.tool("get-rota-tool", {"id": id_}) or {}
+            doc_id = f"{p}-{id_}"
+            o = banco.get("rotas", doc_id)
+            if o is None:
+                novas += 1
+                o = {}
+            ps = []
+            for it in rt.get("items") or []:
+                op = next((x for x in o.get("paradas") or [] if str(x.get("ag")) == str(it.get("agendamento_id"))), None)
+                if op and op.get("ini") and op.get("fim") and op.get("cliente"):
+                    ps.append(dict(op, seq=it.get("ordem")))
+                    continue
+                a = await s.tool("get-agendamento-tool", {"id": it.get("agendamento_id")}) or {}
+                q = op or {}
+                ps.append({"ag": it.get("agendamento_id"), "seq": it.get("ordem"),
+                           "cliente": ((a.get("geradora") or {}).get("nome")) or q.get("cliente") or "Gerador",
+                           "ini": _sisgr_iso(a.get("inicioAtendimento")) or q.get("ini"),
+                           "fim": _sisgr_iso(a.get("fimAtendimento")) or q.get("fim"),
+                           "pulada": bool(q.get("pulada"))})
+            corpo = dict(o, data=dia, base=B["nome"], rotaId=id_,
+                         placa=((rt.get("vehicle") or {}).get("placa")) or "SEM-PLACA",
+                         motorista=((rt.get("driver") or {}).get("nome")) or "",
+                         destino=o.get("destino") or B["dest"], paradas=ps, sync=agora())
+            corpo.pop("id", None)
+            banco.set("rotas", doc_id, corpo)
+            n += 1
+    return {"base": B["nome"], "ok": True, "rotas": n, "novas": novas}
+
+
+_lock_sync = threading.Lock()
+
+
+async def _sync_tudo(dia: str) -> list[dict]:
+    res = []
+    for p in BASES:
+        try:
+            res.append(await _sync_base(p, dia))
+        except BaseException as e:  # noqa: BLE001 - registra e segue para a outra base
+            msg = str(e) or e.__class__.__name__
+            if hasattr(e, "exceptions"):
+                msg = "; ".join(str(x) for x in e.exceptions)[:300] or msg
+            print(f"sync {BASES[p]['nome']}: {msg}", flush=True)
+            res.append({"base": BASES[p]["nome"], "ok": False, "code": "erro", "msg": msg[:300]})
+    return res
+
+
+def sincronizar(dia: str | None = None, origem: str = "automática") -> list[dict]:
+    dia = dia or hoje()
+    with _lock_sync:
+        res = asyncio.run(_sync_tudo(dia))
+        banco.set("config", "sync", {"quando": agora(), "dia": dia, "resultado": res, "origem": origem})
+        print(f"sync {origem} {dia}:", json.dumps(res, ensure_ascii=False), flush=True)
+        return res
+
+
+def _laco() -> None:
+    time.sleep(15)
+    while True:
+        try:
+            h = datetime.now(BR).hour
+            ult = (banco.get("config", "sync") or {}).get("quando")
+            idade = (datetime.now(BR) - datetime.fromisoformat(ult)).total_seconds() / 60 if ult else 1e9
+            autorizado = any(_cred(p).get("refresh_token") for p in BASES)
+            if autorizado and HORA_INI <= h < HORA_FIM and idade >= SYNC_MINUTOS - 0.5:
+                sincronizar()
+        except Exception:
+            traceback.print_exc()
+        time.sleep(60)
+
+
+# ---------------------------------------------------------------- rotas HTTP
+def registrar(mcp, secret: str, base_url: str, posicoes: Callable[[], Any]) -> None:
+    global banco, CALLBACK
+    banco = Banco()
+    CALLBACK = (base_url or "http://localhost:8000") + "/sisgr/retorno"
+
+    def ok(req: Request) -> bool:
+        return hmac.compare_digest(req.path_params.get("secret", ""), secret)
+
+    def nf():
+        return JSONResponse({"erro": "não encontrado"}, status_code=404)
+
+    sem_cache = {"Cache-Control": "no-store"}
+
+    @mcp.custom_route("/app/{secret}", methods=["GET"])
+    async def app_redir(req: Request):
+        return RedirectResponse(f"/app/{secret}/", 307) if ok(req) else HTMLResponse("Não encontrado", 404)
+
+    @mcp.custom_route("/app/{secret}/", methods=["GET"])
+    async def app_pagina(req: Request):
+        if not ok(req):
+            return HTMLResponse("Não encontrado", 404)
+        return FileResponse(os.path.join(_AQUI, "painel.html"), media_type="text/html; charset=utf-8",
+                            headers={"Cache-Control": "no-cache", "Referrer-Policy": "no-referrer"})
+
+    @mcp.custom_route("/app/{secret}/api/col/{col}", methods=["GET"])
+    async def api_col(req: Request):
+        col = req.path_params["col"]
+        if not ok(req) or col not in COLECOES:
+            return nf()
+        campo = req.query_params.get("campo")
+        docs = banco.lista(col, campo, req.query_params.get("valor")) if campo else banco.lista(col)
+        return JSONResponse({"docs": docs}, headers=sem_cache)
+
+    @mcp.custom_route("/app/{secret}/api/doc/{col}/{id}", methods=["GET", "PUT", "PATCH", "DELETE"])
+    async def api_doc(req: Request):
+        col, id_ = req.path_params["col"], req.path_params["id"]
+        if not ok(req):
+            return nf()
+        if col == "gps" and id_ == "atual" and req.method == "GET":
+            try:
+                return JSONResponse({"exists": True, "data": await posicoes()}, headers=sem_cache)
+            except Exception as e:
+                return JSONResponse({"exists": False, "erro": str(e)}, headers=sem_cache)
+        if col not in COLECOES or not id_ or len(id_) > 200:
+            return nf()
+        if req.method == "GET":
+            d = banco.get(col, id_)
+            return JSONResponse({"exists": d is not None, "data": d}, headers=sem_cache)
+        if req.method == "DELETE":
+            await asyncio.to_thread(banco.delete, col, id_)
+            return JSONResponse({"ok": True})
+        corpo = await req.body()
+        if len(corpo) > 500_000:
+            return JSONResponse({"erro": "documento grande demais"}, status_code=413)
+        try:
+            data = json.loads(corpo or b"{}")
+            assert isinstance(data, dict)
+        except Exception:
+            return JSONResponse({"erro": "JSON inválido"}, status_code=400)
+        fn = banco.set if req.method == "PUT" else banco.update
+        await asyncio.to_thread(fn, col, id_, data)
+        return JSONResponse({"ok": True})
+
+    @mcp.custom_route("/app/{secret}/api/sync", methods=["POST"])
+    async def api_sync(req: Request):
+        if not ok(req):
+            return nf()
+        dia = req.query_params.get("dia") or hoje()
+        if len(dia) != 10:
+            return JSONResponse({"erro": "dia inválido"}, status_code=400)
+        res = await asyncio.to_thread(sincronizar, dia, "manual")
+        return JSONResponse({"quando": agora(), "resultado": res}, headers=sem_cache)
+
+    @mcp.custom_route("/app/{secret}/api/sisgr", methods=["GET"])
+    async def api_sisgr(req: Request):
+        if not ok(req):
+            return nf()
+        out = {}
+        for p, B in BASES.items():
+            c = _cred(p)
+            out[p] = {"nome": B["nome"], "conectado": bool(c.get("refresh_token")), "desde": c.get("conectado_em"),
+                      "erro": c.get("erro"), "conectar": f"/app/{secret}/sisgr/{p}/conectar"}
+        return JSONResponse({"bases": out, "banco": banco.tipo, "ultima": banco.get("config", "sync")}, headers=sem_cache)
+
+    @mcp.custom_route("/app/{secret}/api/importar", methods=["POST"])
+    async def api_importar(req: Request):
+        if not ok(req):
+            return nf()
+        dados = json.loads(await req.body())
+        n = 0
+        for col, docs in dados.items():
+            if col not in COLECOES or not isinstance(docs, dict):
+                continue
+            for id_, d in docs.items():
+                if isinstance(d, dict) and banco.get(col, id_) is None:
+                    await asyncio.to_thread(banco.set, col, id_, d)
+                    n += 1
+        return JSONResponse({"importados": n})
+
+    @mcp.custom_route("/app/{secret}/sisgr/{p}/conectar", methods=["GET"])
+    async def sisgr_conectar(req: Request):
+        p = req.path_params.get("p")
+        if not ok(req) or p not in BASES:
+            return HTMLResponse("Não encontrado", 404)
+        try:
+            client_id = await asyncio.to_thread(_registrar_cliente, p)
+        except Exception as e:
+            return HTMLResponse(f"Não foi possível registrar o Rota Fácil no SISGR {BASES[p]['nome']}: {e}", 502)
+        verif = _b64(secrets.token_bytes(32))
+        state = secrets.token_urlsafe(24)
+        _pendentes[state] = {"p": p, "verif": verif, "t": time.time()}
+        host = BASES[p]["host"]
+        q = urllib.parse.urlencode({
+            "response_type": "code", "client_id": client_id, "redirect_uri": CALLBACK, "scope": "mcp:use",
+            "state": state, "code_challenge": _b64(hashlib.sha256(verif.encode()).digest()),
+            "code_challenge_method": "S256", "resource": host + "/mcp/sisgr"})
+        return RedirectResponse(f"{host}/oauth/authorize?{q}", 302)
+
+    @mcp.custom_route("/sisgr/retorno", methods=["GET"])
+    async def sisgr_retorno(req: Request):
+        st = _pendentes.pop(req.query_params.get("state", ""), None)
+        if not st or time.time() - st["t"] > 900:
+            return HTMLResponse("Autorização expirada. Volte ao painel e clique em Conectar de novo.", 400)
+        p = st["p"]
+        if req.query_params.get("error"):
+            return HTMLResponse(f"O SISGR {BASES[p]['nome']} não autorizou: {req.query_params.get('error')}", 400)
+        try:
+            await asyncio.to_thread(_token_req, p, {"grant_type": "authorization_code", "code": req.query_params.get("code", ""),
+                                                   "redirect_uri": CALLBACK, "code_verifier": st["verif"]})
+            _salvar_cred(p, conectado_em=agora())
+        except Exception as e:
+            return HTMLResponse(f"Falha ao concluir a autorização: {e}", 502)
+        threading.Thread(target=lambda: sincronizar(origem="após autorizar"), daemon=True).start()
+        return RedirectResponse(f"/app/{secret}/?sisgr={p}", 302)
+
+    threading.Thread(target=_laco, daemon=True).start()
