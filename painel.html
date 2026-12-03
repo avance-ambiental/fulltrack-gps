@@ -2,6 +2,19 @@
 <html lang="pt-BR"><head>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+#gmapL{position:absolute;inset:0;z-index:1;border-radius:10px;background:#0a1120}
+.escuro{filter:invert(1) hue-rotate(200deg) brightness(.9) contrast(.9) saturate(.6)}
+.lmk{background:none;border:0}
+.lmk-in{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;white-space:nowrap}
+.lmk-lab{background:#0d1628;color:#e7edf7;border:1.5px solid;border-radius:6px;padding:1px 6px;font:600 11.5px Inter,system-ui,sans-serif}
+.lmk-dot{width:14px;height:14px;border-radius:50%;border:2px solid #0a1120;margin-bottom:-7px}
+.lmk-dot.mv{box-shadow:0 0 0 6px rgba(96,165,250,.25)}
+.leaflet-container{font-family:Inter,system-ui,sans-serif}
+.maplista[hidden]{display:none}
+</style>
 </head><body>
 <meta charset="utf-8">
 <title>Rota Fácil Avance</title>
@@ -461,13 +474,41 @@ let MAPA=null,MAPANE=null,mapaErro='',vista=null,vistaManual=false;
 const bbox=arr=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(let i=0;i<arr.length;i+=2){const x=arr[i],y=arr[i+1];if(x<a)a=x;if(x>c)c=x;if(y<b)b=y;if(y>d)d=y}return [a,b,c,d]};
 const prep=lst=>lst.map(a=>({a,b:bbox(a)}));
 const carrega=(f,cb)=>fetch(f).then(r=>{if(!r.ok)throw new Error(f+' '+r.status);return r.json()}).then(m=>{cb(m);drawGmap()}).catch(e=>{mapaErro=String(e&&e.message||e)});
-carrega('mapa-jp.json',m=>{['m','p','s','t'].forEach(c=>m.ruas[c]=prep(m.ruas[c]));m.costa=prep(m.costa);m.rios=prep(m.rios);MAPA=m});
-carrega('mapa-ne.json',m=>{m.rod.m=prep(m.rod.m);m.rod.p=prep(m.rod.p);m.uf=prep(m.uf);MAPANE=m});
+if(!window.L)carrega('mapa-jp.json',m=>{['m','p','s','t'].forEach(c=>m.ruas[c]=prep(m.ruas[c]));m.costa=prep(m.costa);m.rios=prep(m.rios);MAPA=m});
+if(!window.L)carrega('mapa-ne.json',m=>{m.rod.m=prep(m.rod.m);m.rod.p=prep(m.rod.p);m.uf=prep(m.uf);MAPANE=m});
 const RUA={t:['#1f2b44',1],s:['#2a3856',1.4],p:['#364869',2.2],m:['#4b6390',3.2]};
 function enquadrar(pts,W,H){let la0=Math.min(...pts.map(g=>g.lat)),la1=Math.max(...pts.map(g=>g.lat)),lo0=Math.min(...pts.map(g=>g.lng)),lo1=Math.max(...pts.map(g=>g.lng));
  const k=Math.cos((la0+la1)/2*Math.PI/180);const pad=1.25;let h=Math.max((la1-la0)*pad,0.04),w=Math.max((lo1-lo0)*k*pad,0.04);
  const span=Math.max(h,w*H/W);return {cy:(la0+la1)/2,cx:(lo0+lo1)/2,span}}
-function drawGmap0(){const el=$('gmap');const svg=el.querySelector('svg');const W=el.clientWidth,H=el.clientHeight;if(!W)return;
+let LM=null,LC=null,lAuto=false;
+function gmapLeaflet(){const el=$('gmap');if(!el.clientWidth)return;
+ if(!LM){const d=document.createElement('div');d.id='gmapL';el.querySelector('svg').style.display='none';el.prepend(d);
+  LM=L.map(d,{zoomControl:false,attributionControl:true}).setView([-7.13,-34.87],11);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'origin',className:'escuro',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(LM);
+  L.control.scale({position:'bottomleft',imperial:false}).addTo(LM);
+  LC=L.layerGroup().addTo(LM);
+  LM.on('dragstart zoomstart',()=>{if(!lAuto)vistaManual=true});
+  window.mapaZoom=f=>f<1?LM.zoomIn():LM.zoomOut();
+  window.mapaEnquadrar=()=>{vistaManual=false;gmapLeaflet()};
+  window.mapaZoomEm=(f,x,y)=>LM.setZoomAround(L.point(x,y),LM.getZoom()+2)}
+ LM.invalidateSize();
+ const all=Object.values(gps).filter(g=>g.lat!=null&&g.lng!=null&&Math.abs(g.lat)>0.01);const routed=new Set(rotas.map(r=>r.placa));const inR=all.filter(g=>routed.has(g.placa));
+ LC.clearLayers();
+ const grp=[];all.forEach(g=>{const q=grp.find(v=>Math.hypot(v[0].lat-g.lat,v[0].lng-g.lng)<0.0015);if(q)q.push(g);else grp.push([g])});
+ grp.forEach(v=>{v.sort((a,b)=>routed.has(b.placa)-routed.has(a.placa)||a.placa.localeCompare(b.placa));const g=v[0];
+  const late=v.some(x=>isLate(vstate(x.placa))),rot=v.some(x=>routed.has(x.placa)),mv=v.some(x=>(x.velocidade_kmh||0)>=3);const c=v.length===1?gpsColor(g.placa):late?'var(--red)':gpsColor(g.placa);
+  const lab=plateLabel(g.placa)+(v.length>1?' +'+(v.length-1):'');
+  const h=`<div class="lmk-in" style="opacity:${rot?1:.55}"><span class="lmk-lab" style="border-color:${c}">${esc(lab)}</span><span class="lmk-dot${mv?' mv':''}" style="background:${c}"></span></div>`;
+  const m=L.marker([g.lat,g.lng],{icon:L.divIcon({className:'lmk',html:h,iconSize:[0,0]}),zIndexOffset:rot?1000:0,title:v.map(x=>plateLabel(x.placa)).join(', ')});
+  m.on('click',()=>{if(v.length===1){openVeh(g.placa);return}const ml=$('mapLista');ml.hidden=false;ml.innerHTML='<b>Veículos no mesmo ponto:</b> '+v.map(x=>`<button class="btn sm" data-v="${esc(x.placa)}">${esc(plateLabel(x.placa))}</button>`).join(' ')+' <button class="btn sm" data-fecha="1" aria-label="Fechar">×</button>'});
+  LC.addLayer(m)});
+ if(!vistaManual&&all.length){let P=inR;
+  if(!P.length){/* sem rotas no dia: foca onde há mais caminhões juntos (raio ~60 km) */const viz=a=>all.filter(g=>Math.hypot(g.lat-a.lat,g.lng-a.lng)<0.55);P=all.map(viz).sort((x,y)=>y.length-x.length)[0]}
+  lAuto=true;try{if(P.length===1)LM.setView([P[0].lat,P[0].lng],14,{animate:false});else LM.fitBounds(L.latLngBounds(P.map(g=>[g.lat,g.lng])),{padding:[60,50],maxZoom:15,animate:false})}finally{lAuto=false}}
+ const old=el.querySelector('.gpsoff');if(old)old.remove();
+ if(!all.length){const d=document.createElement('div');d.className='gpsoff';d.style.zIndex=2;d.textContent=gpsMsg||'Aguardando posições do GPS…';el.appendChild(d)}
+ $('gpsMapInfo').textContent=(all.length?all.length+' no mapa'+(inR.length?' · '+inR.length+' roteirizados':' · sem rotas no dia'):'sem posições')+(gpsAt?' · '+hhmm(gpsAt):'')}
+function drawGmap0(){if(window.L)return gmapLeaflet();const el=$('gmap');const svg=el.querySelector('svg');const W=el.clientWidth,H=el.clientHeight;if(!W)return;
  const all=Object.values(gps).filter(g=>g.lat!=null&&g.lng!=null&&Math.abs(g.lat)>0.01);const routed=new Set(rotas.map(r=>r.placa));const inR=all.filter(g=>routed.has(g.placa));
  const old=el.querySelector('.gpsoff');if(old)old.remove();
  if(!all.length&&!MAPA&&!MAPANE){svg.innerHTML='';const d=document.createElement('div');d.className='gpsoff';d.innerHTML='<div><b>Mapa GPS</b></div>';d.firstChild.appendChild(document.createTextNode(gpsMsg||'Os caminhões aparecem no Mapa ao vivo (botão azul no topo).'));el.appendChild(d);$('gpsMapInfo').textContent='Fulltrack';return}
@@ -513,7 +554,7 @@ function drawGmap0(){const el=$('gmap');const svg=el.querySelector('svg');const 
  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=s;
  $('gpsMapInfo').textContent=(all.length?all.length+' no mapa'+(inR.length?' · '+inR.length+' roteirizados':''):'sem posições')+(gpsAt?' · '+hhmm(gpsAt):'')}
 /* zoom e arrastar */
-{const el=$('gmap');let drag=null,raf=0;const redraw=()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;drawGmap()})};
+if(!window.L){const el=$('gmap');let drag=null,raf=0;const redraw=()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;drawGmap()})};
  const zoom=(f,px,py)=>{if(!vista)return;const W=el.clientWidth,H=el.clientHeight,k=Math.cos(vista.cy*Math.PI/180),sc=H/vista.span;
   const lng=vista.cx+(px-W/2)/(k*sc),lat=vista.cy-(py-H/2)/sc;const ns=Math.min(Math.max(vista.span*f,0.008),12);
   const nsc=H/ns;vista={cx:lng-(px-W/2)/(k*nsc),cy:lat+(py-H/2)/nsc,span:ns};vistaManual=true;redraw()};
