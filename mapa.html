@@ -55,8 +55,10 @@ const lbl=p=>p==='OOO-0000'?'SEM PLACA':p;
 let V=[],at=null,MJ=null,MN=null,vista=null,manual=false,erro='';
 const bbox=a=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(let i=0;i<a.length;i+=2){const x=a[i],y=a[i+1];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}return[x0,y0,x1,y1]};
 const prep=l=>l.map(a=>({a,b:bbox(a)}));
-fetch('mapa-ne.json').then(r=>r.ok?r.json():null).then(m=>{if(!m)return;m.rod.m=prep(m.rod.m);m.rod.p=prep(m.rod.p);m.uf=prep(m.uf);MN=m;draw()}).catch(()=>{});
-fetch('mapa-jp.json').then(r=>r.ok?r.json():null).then(m=>{if(!m)return;['m','p','s','t'].forEach(c=>m.ruas[c]=prep(m.ruas[c]));m.costa=prep(m.costa);m.rios=prep(m.rios);MJ=m;draw()}).catch(()=>{});
+function carregaMapas(){
+ if(!MN)fetch('mapa-ne.json').then(r=>r.ok?r.json():null).then(m=>{if(!m)return;m.rod.m=prep(m.rod.m);m.rod.p=prep(m.rod.p);m.uf=prep(m.uf);MN=m;draw()}).catch(()=>{});
+ if(!MJ)fetch('mapa-jp.json').then(r=>r.ok?r.json():null).then(m=>{if(!m)return;['m','p','s','t'].forEach(c=>m.ruas[c]=prep(m.ruas[c]));m.costa=prep(m.costa);m.rios=prep(m.rios);MJ=m;draw()}).catch(()=>{});}
+carregaMapas();setInterval(()=>{if(!MN||!MJ)carregaMapas()},60000);
 const cor=g=>{const a=mins(Date.now()-T(g.data_gps));if(a!=null&&a>30)return'#64748b';if((g.velocidade_kmh||0)>=3)return'#60a5fa';return g.ignicao_ligada?'#e7edf7':'#94a3b8'};
 const situ=g=>{const a=mins(Date.now()-T(g.data_gps));if(a!=null&&a>30)return'sem sinal há '+dur(a);if((g.velocidade_kmh||0)>=3)return'em movimento';return g.ignicao_ligada?'parado, ignição ligada':'parado, ignição desligada'};
 async function atualizar(){try{const r=await fetch('dados',{cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.erro||('HTTP '+r.status));
