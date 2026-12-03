@@ -212,6 +212,43 @@ _AQUI = os.path.dirname(os.path.abspath(__file__))
 _ARQ_MAPA = {"mapa-ne.json", "mapa-jp.json"}
 
 
+def _garantir_mapas() -> None:
+    """Se a instalação não conseguiu baixar o mapa de ruas, tenta de novo em segundo plano."""
+    import threading
+    import time as _t
+
+    def tarefa():
+        import gerar_mapas
+        for tentativa in range(6):
+            faltam = [n for n in _ARQ_MAPA if not os.path.exists(os.path.join(_AQUI, "mapas", n))]
+            if not faltam:
+                return
+            try:
+                gerar_mapas.PASTA = os.path.join(_AQUI, "mapas")
+                if not os.access(_AQUI, os.W_OK):
+                    gerar_mapas.PASTA = "/tmp/mapas"
+                gerar_mapas.main()
+                if gerar_mapas.PASTA != os.path.join(_AQUI, "mapas"):
+                    globals()["_PASTA_MAPAS"] = gerar_mapas.PASTA
+            except Exception as e:  # noqa: BLE001
+                print("mapa de ruas: tentativa", tentativa + 1, "falhou:", e, flush=True)
+            if all(os.path.exists(os.path.join(_pasta_mapas(), n)) for n in _ARQ_MAPA):
+                return
+            _t.sleep(120)
+
+    threading.Thread(target=tarefa, daemon=True).start()
+
+
+_PASTA_MAPAS = os.path.join(_AQUI, "mapas")
+
+
+def _pasta_mapas() -> str:
+    p = _PASTA_MAPAS
+    if not all(os.path.exists(os.path.join(p, n)) for n in _ARQ_MAPA) and os.path.isdir("/tmp/mapas"):
+        return "/tmp/mapas"
+    return p
+
+
 def _chave_ok(request: Request) -> bool:
     return hmac.compare_digest(request.path_params.get("secret", ""), SECRET)
 
@@ -247,7 +284,7 @@ async def mapa_dados(request: Request):
 @mcp.custom_route("/mapa/{secret}/{arquivo}", methods=["GET"])
 async def mapa_arquivo(request: Request):
     nome = request.path_params.get("arquivo", "")
-    caminho = os.path.join(_AQUI, "mapas", nome)
+    caminho = os.path.join(_pasta_mapas(), nome)
     if not _chave_ok(request) or nome not in _ARQ_MAPA or not os.path.exists(caminho):
         return JSONResponse({"erro": "não encontrado"}, status_code=404)
     return FileResponse(caminho, media_type="application/json", headers={"Cache-Control": "public, max-age=86400"})
@@ -267,4 +304,5 @@ if __name__ == "__main__":
     print(f"  Mapa ao vivo:                     {base}/mapa/{SECRET}/", flush=True)
     print(f"  Senha cadastrada: {'sim' if ft.configurado else 'NÃO'}", flush=True)
     print("=" * 70, flush=True)
+    _garantir_mapas()
     mcp.run(transport="streamable-http")
