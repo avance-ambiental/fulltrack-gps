@@ -17,6 +17,8 @@ services:
         sync: false       # o Render pede: digite a senha da Fulltrack (fica só no Render)
       - key: MCP_SECRET
         generateValue: true
+      - key: APP_SENHA
+        sync: false       # senha da equipe para entrar no painel Gestão de Rota Avance
       - key: CACHE_SECONDS
         value: "25"
       - key: CRED_FILE

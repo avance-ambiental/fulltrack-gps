@@ -156,7 +156,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse
 
 _PAGE = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Senha da Fulltrack · Rota Fácil</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Senha da Fulltrack · Gestão de Rota Avance</title>
 <meta name="robots" content="noindex">
 <style>body{{margin:0;background:#0a1120;color:#e7edf7;font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;padding:16px}}
 main{{background:#111b30;border:1px solid #22304d;border-radius:14px;padding:24px;max-width:440px;width:100%}}
@@ -167,7 +167,7 @@ button{{margin-top:18px;width:100%;font:600 16px system-ui;padding:12px;border:0
 .ok{{background:#0f3a2a;color:#4ade80;padding:10px 12px;border-radius:8px;margin-bottom:12px}}
 .err{{background:#451a1a;color:#fca5a5;padding:10px 12px;border-radius:8px;margin-bottom:12px}}
 .st{{font-size:13px;color:#8b9ab6;margin-top:14px}}</style></head><body><main>
-<h1>Senha da Fulltrack</h1><p>Acesso usado pelo Rota Fácil para ler o GPS dos caminhões. A senha fica guardada só neste servidor e é testada na Fulltrack antes de salvar.</p>
+<h1>Senha da Fulltrack</h1><p>Acesso usado pelo Gestão de Rota Avance para ler o GPS dos caminhões. A senha fica guardada só neste servidor e é testada na Fulltrack antes de salvar.</p>
 {aviso}
 <form method="post" autocomplete="off">
 <label for="u">Usuário da Fulltrack</label><input id="u" name="username" type="email" required value="{user}">
@@ -201,7 +201,7 @@ async def config_page(request: Request):
     if not ok:
         return _page(f'<div class="err">{html.escape(msg)} Nada foi salvo.</div>')
     await anyio.to_thread.run_sync(lambda: ft.salvar_credenciais(user, pw))
-    return _page('<div class="ok">Senha salva e testada. O GPS do Rota Fácil já pode ser ligado.</div>')
+    return _page('<div class="ok">Senha salva e testada. O GPS do Gestão de Rota Avance já pode ser ligado.</div>')
 
 
 # ---------------- Mapa ao vivo (não depende do claude.ai) ----------------

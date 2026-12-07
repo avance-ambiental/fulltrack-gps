@@ -1,4 +1,4 @@
-"""Rota Fácil fora do Claude: painel, banco de dados e sincronização automática com o SISGR.
+"""Gestão de Rota Avance (ex-Rota Fácil) fora do Claude: painel, banco de dados e sincronização automática com o SISGR.
 
 - Guarda frota, ops, rotas e config num banco Postgres (DATABASE_URL) ou, sem ele, num arquivo JSON local.
 - Autoriza o acesso ao SISGR da Avance e da Waste uma única vez (OAuth com renovação automática).
@@ -349,22 +349,77 @@ def registrar(mcp, secret: str, base_url: str, posicoes: Callable[[], Any]) -> N
     banco = Banco()
     CALLBACK = (base_url or "http://localhost:8000") + "/sisgr/retorno"
 
-    def ok(req: Request) -> bool:
+    # Senha de acesso ao painel (variável APP_SENHA no Render). Sem ela, vale só a chave do link.
+    senha_app = os.environ.get("APP_SENHA", "")
+    COOKIE = "gr_sessao"
+
+    def _sessao_valida() -> str:
+        return hmac.new(secret.encode(), ("sessao:" + senha_app).encode(), hashlib.sha256).hexdigest()
+
+    def chave_ok(req: Request) -> bool:
         return hmac.compare_digest(req.path_params.get("secret", ""), secret)
+
+    def logado(req: Request) -> bool:
+        return not senha_app or hmac.compare_digest(req.cookies.get(COOKIE, ""), _sessao_valida())
+
+    def ok(req: Request) -> bool:
+        return chave_ok(req) and logado(req)
 
     def nf():
         return JSONResponse({"erro": "não encontrado"}, status_code=404)
 
     sem_cache = {"Cache-Control": "no-store"}
 
+    def tela_login(aviso: str = "", status: int = 200) -> HTMLResponse:
+        return HTMLResponse(f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Entrar · Gestão de Rota Avance</title>
+<style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#0a1120;color:#e7edf7;font:16px/1.5 system-ui,sans-serif;padding:20px}}
+form{{width:min(380px,100%);background:#111b30;border:1px solid #22304d;border-radius:14px;padding:28px}}
+h1{{font-size:24px;margin:0 0 6px}}p{{color:#8b9ab6;margin:0 0 18px;font-size:14px}}
+input{{width:100%;box-sizing:border-box;font:16px system-ui;padding:12px;border-radius:9px;border:1px solid #22304d;background:#0d1628;color:#e7edf7}}
+button{{margin-top:14px;width:100%;min-height:46px;border:0;border-radius:9px;background:#3b82f6;color:#fff;font:600 16px system-ui;cursor:pointer}}
+.av{{background:#3a1418;border:1px solid #7f1d1d;color:#fecaca;border-radius:9px;padding:10px 12px;margin-bottom:14px;font-size:14px}}</style></head>
+<body><form method="post" action="/app/{secret}/entrar"><h1>Gestão de Rota Avance</h1>
+<p>Digite a senha de acesso da equipe.</p>{f'<div class="av">{aviso}</div>' if aviso else ''}
+<input type="password" name="senha" autocomplete="current-password" aria-label="Senha" autofocus required>
+<button type="submit">Entrar</button></form></body></html>""", status_code=status,
+                            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+    @mcp.custom_route("/app/{secret}/entrar", methods=["POST"])
+    async def app_entrar(req: Request):
+        if not chave_ok(req):
+            return HTMLResponse("Não encontrado", 404)
+        if not senha_app:
+            return RedirectResponse(f"/app/{secret}/", 303)
+        form = urllib.parse.parse_qs((await req.body()).decode("utf-8", "replace"))
+        digitada = (form.get("senha") or [""])[0]
+        if not hmac.compare_digest(digitada.encode(), senha_app.encode()):
+            await asyncio.sleep(1.5)  # freia tentativas repetidas
+            return tela_login("Senha incorreta.", 401)
+        r = RedirectResponse(f"/app/{secret}/", 303)
+        r.set_cookie(COOKIE, _sessao_valida(), max_age=30 * 24 * 3600, path=f"/app/{secret}",
+                     httponly=True, secure=True, samesite="lax")
+        return r
+
+    @mcp.custom_route("/app/{secret}/sair", methods=["GET"])
+    async def app_sair(req: Request):
+        if not chave_ok(req):
+            return HTMLResponse("Não encontrado", 404)
+        r = RedirectResponse(f"/app/{secret}/", 303)
+        r.delete_cookie(COOKIE, path=f"/app/{secret}")
+        return r
+
     @mcp.custom_route("/app/{secret}", methods=["GET"])
     async def app_redir(req: Request):
-        return RedirectResponse(f"/app/{secret}/", 307) if ok(req) else HTMLResponse("Não encontrado", 404)
+        return RedirectResponse(f"/app/{secret}/", 307) if chave_ok(req) else HTMLResponse("Não encontrado", 404)
 
     @mcp.custom_route("/app/{secret}/", methods=["GET"])
     async def app_pagina(req: Request):
-        if not ok(req):
+        if not chave_ok(req):
             return HTMLResponse("Não encontrado", 404)
+        if not logado(req):
+            return tela_login()
         return FileResponse(os.path.join(_AQUI, "painel.html"), media_type="text/html; charset=utf-8",
                             headers={"Cache-Control": "no-cache", "Referrer-Policy": "no-referrer"})
 
