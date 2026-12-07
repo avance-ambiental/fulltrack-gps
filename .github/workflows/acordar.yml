@@ -1,9 +1,9 @@
-# Mantém o servidor do Render acordado no horário da operação, para a sincronização
-# automática com o SISGR (Avance e Waste) não parar. Horários em UTC (08–23 UTC = 05–20 em Brasília).
-name: Manter Rota Fácil acordado
+# Mantém o servidor do Render acordado 24 horas, para a sincronização automática
+# com o SISGR (Avance e Waste) a cada 3 minutos não parar (o Render gratuito dorme após 15 min sem acesso).
+name: Manter Gestão de Rota acordado
 on:
   schedule:
-    - cron: "*/10 8-23 * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 jobs:
   acordar:
