@@ -36,8 +36,10 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Redire
 
 BR = timezone(timedelta(hours=-3))
 _AQUI = os.path.dirname(os.path.abspath(__file__))
-SYNC_MINUTOS = int(os.environ.get("SYNC_MINUTOS", "10"))
-HORA_INI, HORA_FIM = 5, 21  # sincroniza automaticamente entre 05:00 e 20:59 (Brasília)
+SYNC_MINUTOS = int(os.environ.get("SYNC_MINUTOS", "3"))
+# horário da sincronização automática (Brasília); padrão: 24 horas por dia
+HORA_INI = int(os.environ.get("SYNC_HORA_INI", "0"))
+HORA_FIM = int(os.environ.get("SYNC_HORA_FIM", "24"))
 
 BASES = {
     "a": {"nome": "Avance", "host": os.environ.get("SISGR_AVANCE", "https://avance.sisgr.com"), "dest": "Aterro sanitário"},
@@ -340,7 +342,7 @@ def _laco() -> None:
                 sincronizar()
         except Exception:
             traceback.print_exc()
-        time.sleep(60)
+        time.sleep(30)
 
 
 # ---------------------------------------------------------------- rotas HTTP
