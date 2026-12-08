@@ -79,6 +79,11 @@ svg text{font-family:Inter,sans-serif;font-size:12px;fill:var(--mute)}
 .plate .num{font:700 20px/1.1 "Inter Tight",sans-serif;letter-spacing:.05em;padding:4px 8px 0;white-space:nowrap}
 .plate .sub{font-size:12px;color:#3c4a63;padding:1px 8px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .plate .sub i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c,#94a3b8);margin-right:5px;vertical-align:1px}
+.plate .ign{display:flex;align-items:center;gap:6px;margin:0 8px 2px;padding:2px 8px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap;width:max-content;max-width:calc(100% - 16px);overflow:hidden;background:#e2e8f0;color:#475569}
+.plate .ign i{width:8px;height:8px;border-radius:50%;background:#94a3b8;flex:none}
+.plate .ign.on{background:#dcfce7;color:#166534}.plate .ign.on i{background:#16a34a;box-shadow:0 0 0 3px rgba(22,163,74,.25)}
+.plate .ign.off{background:#e2e8f0;color:#334155}.plate .ign.off i{background:#64748b}
+.plate .ign.na{background:transparent;color:#64748b;padding-left:0}
 .plate.late{border-color:var(--red)}
 .plate.late .sub{color:#b91c1c;font-weight:600}
 .plate.prob .bar,.plate.manut .bar{background:#b91c1c}
@@ -199,7 +204,7 @@ dialog .in{padding:18px}
     <div class="card"><h2>Frota agora <em>toque na placa para abrir</em></h2><div class="plates" id="plates"></div></div>
     <div class="g2">
       <div class="card" id="gcard"><h2>Mapa GPS · setor roteirizado <em><span id="gpsMapInfo">Fulltrack</span><button class="btn sm" id="btnFull">Tela cheia</button></em></h2><div class="fig" id="gmap" style="min-height:360px;touch-action:none"><svg></svg><div id="mapLista" class="maplista" hidden></div><a id="gLiveCta" class="btn pri" hidden target="_blank" rel="noopener" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;text-decoration:none;padding:12px 18px;font-size:15px">Abrir GPS do setor roteirizado ↗</a><div class="mapctl"><button class="btn sm" data-z="in" aria-label="Aproximar">+</button><button class="btn sm" data-z="out" aria-label="Afastar">−</button><button class="btn sm" data-z="fit">Enquadrar</button></div></div></div>
-      <div class="card"><h2>Posição dos veículos <em id="gpsListInfo"></em></h2><div class="scroll"><table><thead><tr><th>Veículo</th><th class="n">Vel.</th><th>Ignição</th><th class="n">GPS há</th><th>Onde</th></tr></thead><tbody id="tbGps"></tbody></table></div></div>
+      <div class="card"><h2>Posição dos veículos <em id="gpsListInfo"></em></h2><div class="scroll"><table><thead><tr><th>Veículo</th><th class="n">Vel.</th><th>Ignição</th><th class="n">Hodômetro</th><th class="n">GPS há</th><th>Onde</th></tr></thead><tbody id="tbGps"></tbody></table></div></div>
     </div>
     <div class="g2">
       <div class="card"><h2>Rotas agora <em><span class="lg" style="--c:var(--blue2)">Deslocamento</span><span class="lg" style="--c:var(--amber)">No cliente</span><span class="lg" style="--c:var(--violet)">Destino</span><span class="lg" style="--c:var(--green)">Retorno</span><span class="lg" style="--c:var(--red)">Atrasado</span></em></h2><div class="fig" id="map"><svg></svg></div></div>
@@ -354,9 +359,11 @@ function renderKpis(){const ps=allPlacas(),r=emRota().length;let f=0,t=0,cli=0,c
   [IC.clock,'#2c2350','var(--violet)','Tempo médio no cliente',cliN?dur(mins(cli/cliN)):'—',cliN?`média de ${cliN} atendimentos`:'aguardando horários'],
   [IC.route,'#0f3a2a','#4ade80','Deslocamento médio entre coletas',entN?dur(mins(ent/entN)):'—',entN?`média de ${entN} trechos`:'aguardando horários']];
  $('kpis').innerHTML=k.map(x=>`<div class="kpi"><div class="ic" style="background:${x[1]};color:${x[2]}"><svg viewBox="0 0 24 24">${x[0]}</svg></div><div><span>${x[3]}</span><b>${x[4]}</b><small>${esc(x[5])}</small></div></div>`).join('')}
+const fmtKm=v=>{const n=Number(v);return n>0?Math.round(n/1000).toLocaleString('pt-BR')+' km':'—'};
+function ignHtml(g){if(!g||g.ignicao_ligada==null)return `<div class="ign na"><i></i>Ignição: sem sinal</div>`;return g.ignicao_ligada?`<div class="ign on"><i></i>Ligado · ${Math.round(g.velocidade_kmh||0)} km/h</div>`:`<div class="ign off"><i></i>Desligado</div>`}
 function plateHtml(p,big){const v=frota[p]||{},s=vstate(p),l=isLate(s),o=ops[p]||{};
- const g=gps[p];const sub=(s.k==='patio'?(s.wait?'aguardando início':s.r?'rota finalizada':'sem rota hoje'):`${ST[s.k]} · ${dur(mins(Date.now()-T(s.desde)))}`)+(g?` · ${Math.round(g.velocidade_kmh||0)} km/h${g.ignicao_ligada===false?' desl.':''}`:'');
- return `<button class="plate${l?' late':''}${o.problema?' prob':''}${s.k==='manut'?' manut':''}" data-v="${esc(p)}"><div class="bar"><span>${esc(o.problema?'PROBLEMA':s.k==='manut'?'MANUTENÇÃO':'BRASIL')}</span><span>${esc(v.tipoCurto||'')}</span></div><div class="num">${esc(plateLabel(p))}</div>${big?'':`<div class="sub" style="--c:${COL[s.k]||'#94a3b8'}"><i></i>${esc(sub)}</div>`}</button>`}
+ const g=gps[p];const sub=(s.k==='patio'?(s.wait?'aguardando início':s.r?'rota finalizada':'sem rota hoje'):`${ST[s.k]} · ${dur(mins(Date.now()-T(s.desde)))}`);
+ return `<button class="plate${l?' late':''}${o.problema?' prob':''}${s.k==='manut'?' manut':''}" data-v="${esc(p)}"><div class="bar"><span>${esc(o.problema?'PROBLEMA':s.k==='manut'?'MANUTENÇÃO':'BRASIL')}</span><span>${esc(v.tipoCurto||'')}</span></div><div class="num">${esc(plateLabel(p))}</div>${ignHtml(g)}${big?'':`<div class="sub" style="--c:${COL[s.k]||'#94a3b8'}"><i></i>${esc(sub)}</div>`}</button>`}
 function renderPlates(){$('plates').innerHTML=allPlacas().map(p=>plateHtml(p)).join('')}
 function renderCurso(){const l=emRota().sort((a,b)=>T(a.s.desde)-T(b.s.desde));$('emCurso').textContent=l.length+' em rota';
  $('tbCurso').innerHTML=l.length?l.map(({p,s})=>{const late=isLate(s);const onde=s.k==='cliente'||s.k==='ida'?(s.p&&s.p.cliente):s.r&&s.r.destino;return `<tr class="click" data-v="${esc(p)}"><td class="nw"><b>${esc(plateLabel(p))}</b></td><td>${s.k==='ida'?'<span class="muted">→ </span>':''}${esc(short(onde,30))}</td><td><span class="pill ${late?'late':esc(s.k)}">${esc(ST[s.k])}</span></td><td class="n" style="color:${late?'#fca5a5':'inherit'}">${dur(mins(Date.now()-T(s.desde)))}</td></tr>`}).join(''):'<tr><td colspan="4" class="muted">Nenhum veículo em rota agora.</td></tr>'}
@@ -463,13 +470,13 @@ function gpsBlock(p){const g=gps[p];
  if(!g)return `<div class="rota"><b>GPS</b> <span class="muted">${esc(gpsAt?'Este veículo não aparece no rastreador Fulltrack.':'Sem posição de GPS. '+(gpsMsg||'Veja no Mapa ao vivo (botão azul no topo).'))}</span></div>`;
  const a=ageMin(g);const parado=(g.velocidade_kmh||0)<3;
  return `<div class="rota"><div class="row" style="margin:0"><b>GPS Fulltrack</b>${g.google_maps&&/^https:\/\//.test(g.google_maps)?`<a class="lk" href="${esc(g.google_maps)}" target="_blank" rel="noopener">Ver no Google Maps →</a>`:''}</div>
- <div class="mets"><div><span>Velocidade</span><b>${Math.round(g.velocidade_kmh||0)} km/h</b></div><div><span>Ignição</span><b>${g.ignicao_ligada==null?'—':g.ignicao_ligada?'Ligada':'Desligada'}</b></div><div><span>Último sinal</span><b>${a==null?'—':'há '+dur(a)}</b></div><div><span>Situação</span><b>${parado?'Parado':'Em movimento'}</b></div></div>
+ <div class="mets"><div><span>Velocidade</span><b>${Math.round(g.velocidade_kmh||0)} km/h</b></div><div><span>Ignição</span><b>${g.ignicao_ligada==null?'—':g.ignicao_ligada?'Ligada':'Desligada'}</b></div><div><span>Hodômetro</span><b>${fmtKm(g.odometro)}</b></div><div><span>Último sinal</span><b>${a==null?'—':'há '+dur(a)}</b></div><div><span>Situação</span><b>${parado?'Parado':'Em movimento'}</b></div></div>
  <div class="muted" style="font-size:13px">${esc([g.cerca?'Cerca: '+g.cerca:'',g.endereco||'',g.motorista?'Motorista no rastreador: '+g.motorista:''].filter(Boolean).join(' · ')||(g.lat!=null?g.lat.toFixed(5)+', '+g.lng.toFixed(5):''))}</div></div>`}
 var liveOk=false;function renderGps(){const ps=Object.keys(gps).sort();{const c=$('gLiveCta');if(c)c.hidden=!(liveOk&&!ps.length)}
  $('gpsListInfo').textContent=gpsAt?ps.length+' no rastreador · '+hhmm(gpsAt):'';
  $('tbGps').innerHTML=ps.length?ps.map(p=>{const g=gps[p],a=ageMin(g);const old=a!=null&&a>15;
-  return `<tr class="click" data-v="${esc(p)}"><td class="nw"><b>${esc(plateLabel(p))}</b></td><td class="n">${Math.round(g.velocidade_kmh||0)} km/h</td><td>${g.ignicao_ligada==null?'—':g.ignicao_ligada?'<span class="pill retorno">Ligada</span>':'<span class="pill">Desligada</span>'}</td><td class="n" style="color:${old?'#fca5a5':'inherit'}">${a==null?'—':dur(a)}</td><td>${esc(short(g.cerca||g.endereco||'',30))} ${g.google_maps&&/^https:\/\//.test(g.google_maps)?`<a class="lk" href="${esc(g.google_maps)}" target="_blank" rel="noopener">mapa</a>`:''}</td></tr>`}).join('')
-  :`<tr><td colspan="5" class="muted">${esc(gpsMsg||'O GPS em tempo real fica no Mapa ao vivo (botão azul no topo).')}</td></tr>`;
+  return `<tr class="click" data-v="${esc(p)}"><td class="nw"><b>${esc(plateLabel(p))}</b></td><td class="n">${Math.round(g.velocidade_kmh||0)} km/h</td><td>${g.ignicao_ligada==null?'—':g.ignicao_ligada?'<span class="pill retorno">Ligada</span>':'<span class="pill">Desligada</span>'}</td><td class="n nw">${fmtKm(g.odometro)}</td><td class="n" style="color:${old?'#fca5a5':'inherit'}">${a==null?'—':dur(a)}</td><td>${esc(short(g.cerca||g.endereco||'',30))} ${g.google_maps&&/^https:\/\//.test(g.google_maps)?`<a class="lk" href="${esc(g.google_maps)}" target="_blank" rel="noopener">mapa</a>`:''}</td></tr>`}).join('')
+  :`<tr><td colspan="6" class="muted">${esc(gpsMsg||'O GPS em tempo real fica no Mapa ao vivo (botão azul no topo).')}</td></tr>`;
  drawGmap()}
 function drawGmap(){try{drawGmap0()}catch(e){window.__gmapErr=String(e&&e.message||e);diag('erro-desenho',{erroDesenho:window.__gmapErr})}}
 let MAPA=null,MAPANE=null,mapaErro='',vista=null,vistaManual=false;
