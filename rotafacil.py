@@ -1,4 +1,4 @@
-"""Gestão de Rota Avance (ex-Rota Fácil) fora do Claude: painel, banco de dados e sincronização automática com o SISGR.
+"""Rota Avance fora do Claude: painel, banco de dados e sincronização automática com o SISGR.
 
 - Guarda frota, ops, rotas e config num banco Postgres (DATABASE_URL) ou, sem ele, num arquivo JSON local.
 - Autoriza o acesso ao SISGR da Avance e da Waste uma única vez (OAuth com renovação automática).
@@ -107,7 +107,7 @@ class Banco:
             elif os.path.exists(self.arquivo):
                 with open(self.arquivo, encoding="utf-8") as f:
                     self.dados = json.load(f)
-        print(f"Rota Fácil: banco {self.tipo} com", sum(len(v) for v in self.dados.values()), "documentos", flush=True)
+        print(f"Rota Avance: banco {self.tipo} com", sum(len(v) for v in self.dados.values()), "documentos", flush=True)
 
     def _persistir(self, col: str, id_: str, data: dict | None) -> None:
         if self.url:
@@ -187,7 +187,7 @@ def _registrar_cliente(p: str) -> str:
         return c["client_id"]
     host = BASES[p]["host"]
     r = httpx.post(host + "/oauth/register", timeout=30, json={
-        "client_name": "Rota Fácil (servidor)",
+        "client_name": "Rota Avance (servidor)",
         "redirect_uris": [CALLBACK],
         "grant_types": ["authorization_code", "refresh_token"],
         "response_types": ["code"],
@@ -406,7 +406,7 @@ def registrar(mcp, secret: str, base_url: str, posicoes: Callable[[], Any]) -> N
     def tela_login(aviso: str = "", status: int = 200, nome: str = "") -> HTMLResponse:
         return HTMLResponse(f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Entrar · Gestão de Rota Avance</title>
+<title>Entrar · Rota Avance</title>
 <style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#0a1120;color:#e7edf7;font:16px/1.5 system-ui,sans-serif;padding:20px}}
 form{{width:min(380px,100%);background:#111b30;border:1px solid #22304d;border-radius:14px;padding:28px}}
 h1{{font-size:24px;margin:0 0 6px}}p{{color:#8b9ab6;margin:0 0 18px;font-size:14px}}
@@ -414,7 +414,7 @@ input{{width:100%;box-sizing:border-box;font:16px system-ui;padding:12px;border-
 button{{margin-top:14px;width:100%;min-height:46px;border:0;border-radius:9px;background:#3b82f6;color:#fff;font:600 16px system-ui;cursor:pointer}}
 label{{display:block;font-size:14px;color:#c7d2e5;margin:12px 0 6px}}.obs{{font-size:13px;margin:14px 0 0}}
 .av{{background:#3a1418;border:1px solid #7f1d1d;color:#fecaca;border-radius:9px;padding:10px 12px;margin-bottom:14px;font-size:14px}}</style></head>
-<body><form method="post" action="/app/{secret}/entrar"><h1>Gestão de Rota Avance</h1>
+<body><form method="post" action="/app/{secret}/entrar"><h1>Rota Avance</h1>
 <p>{'Informe seu nome e a senha de acesso da equipe.' if senha_app else 'Informe seu nome para entrar.'}</p>{f'<div class="av">{aviso}</div>' if aviso else ''}
 <label for="nome">Seu nome</label>
 <input id="nome" name="nome" autocomplete="name" maxlength="60" value="{html.escape(nome)}" autofocus required>
@@ -608,7 +608,7 @@ label{{display:block;font-size:14px;color:#c7d2e5;margin:12px 0 6px}}.obs{{font-
         try:
             client_id = await asyncio.to_thread(_registrar_cliente, p)
         except Exception as e:
-            return HTMLResponse(f"Não foi possível registrar o Rota Fácil no SISGR {BASES[p]['nome']}: {e}", 502)
+            return HTMLResponse(f"Não foi possível registrar o Rota Avance no SISGR {BASES[p]['nome']}: {e}", 502)
         verif = _b64(secrets.token_bytes(32))
         state = secrets.token_urlsafe(24)
         _pendentes[state] = {"p": p, "verif": verif, "t": time.time()}

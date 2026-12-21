@@ -124,7 +124,7 @@ class Fulltrack:
     def _login(self) -> None:
         if not self.configurado:
             raise FulltrackError("Senha da Fulltrack ainda não configurada. Abra a página "
-                                 "“Senha da Fulltrack” no Rota Fácil e cadastre o acesso.")
+                                 "“Senha da Fulltrack” no Rota Avance e cadastre o acesso.")
         st, p = self._http("POST", "/auth/login",
                            {"username": self.username, "password": self.password})
         if st != 200:

@@ -1,4 +1,4 @@
-"""Entrada do servidor: conector FULLTRACK - GPS + mapa ao vivo (server.py) + painel Rota Fácil (rotafacil.py)."""
+"""Entrada do servidor: conector FULLTRACK - GPS + mapa ao vivo (server.py) + painel Rota Avance (rotafacil.py)."""
 import server
 from fulltrack import lista, normaliza_posicao
 
@@ -16,8 +16,8 @@ rotafacil.registrar(server.mcp, server.SECRET, server.BASE_URL, _posicoes_atuais
 if __name__ == "__main__":
     base = server.BASE_URL or "http://SEU-DOMINIO"
     print("=" * 70, flush=True)
-    print("ROTA FÁCIL + FULLTRACK - GPS no ar", flush=True)
-    print(f"  Painel Rota Fácil: {base}/app/{server.SECRET}/", flush=True)
+    print("ROTA AVANCE + FULLTRACK - GPS no ar", flush=True)
+    print(f"  Painel Rota Avance: {base}/app/{server.SECRET}/", flush=True)
     print(f"  Mapa ao vivo:      {base}/mapa/{server.SECRET}/", flush=True)
     print(f"  Conector GPS:      {base}/mcp/{server.SECRET}", flush=True)
     print(f"  Senha da Fulltrack cadastrada: {'sim' if server.ft.configurado else 'NÃO'}", flush=True)

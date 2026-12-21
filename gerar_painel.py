@@ -1,4 +1,4 @@
-"""Gera painel.html (Rota Fácil fora do Claude) a partir de ../Rota_Facil_Operacao.html.
+"""Gera painel.html (Rota Avance fora do Claude) a partir de ../Rota_Facil_Operacao.html.
 
 Troca o banco do claude.ai por chamadas ao servidor (/app/<chave>/api/...) e a sincronização
 pelos conectores por POST api/sync (o servidor fala com o SISGR da Avance e da Waste).
@@ -11,7 +11,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 ORIGEM = os.path.join(AQUI, "..", "Rota_Facil_Operacao.html")
 
 SHIM = r"""<script>
-/* Rota Fácil fora do Claude: banco no servidor, com atualização a cada poucos segundos */
+/* Rota Avance fora do Claude: banco no servidor, com atualização a cada poucos segundos */
 (()=>{const API='api/';const vivos=new Set();
 async function send(m,u,d){const r=await fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:d===undefined?undefined:JSON.stringify(d)});
  if(!r.ok){let msg='HTTP '+r.status;try{msg=(await r.json()).erro||msg}catch(e){}throw Object.assign(new Error(msg),{code:'http_'+r.status})}
