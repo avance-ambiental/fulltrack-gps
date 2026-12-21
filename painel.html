@@ -428,6 +428,8 @@ let VEIC_A=null;
 const ehAvance=p=>{if(VEIC_A&&VEIC_A.size&&!VEIC_A.has(p))return false;if(Object.keys(frota).length){const f=frota[p];if(!f||f.ativo===false)return false}return true};
 const allPlacas=()=>{const s=new Set(Object.values(frota).filter(v=>v.ativo!==false).map(v=>v.placa));rotas.forEach(r=>s.add(r.placa));return [...s].filter(ehAvance).sort()};
 const emRota=()=>allPlacas().map(p=>({p,s:vstate(p)})).filter(x=>!['patio','manut'].includes(x.s.k));
+/* para o mapa de rotas: em rota + rotas programadas do dia que ainda não começaram (aguardando saída) */
+const rotasMapa=()=>allPlacas().map(p=>({p,s:vstate(p)})).filter(x=>!['patio','manut'].includes(x.s.k)||(x.s.wait&&x.s.r));
 const plateLabel=p=>p==='OOO-0000'?'SEM PLACA':p;
 
 /* ---------- visão geral ---------- */
@@ -445,10 +447,10 @@ function ignHtml(g){if(!g||g.ignicao_ligada==null)return `<div class="ign na"><i
 function plateHtml(p,big){const v=frota[p]||{},s=vstate(p),l=isLate(s),o=ops[p]||{};
  const g=gps[p];const sub=(s.k==='patio'?(s.wait?'aguardando início':s.r?'rota finalizada':'sem rota hoje'):`${ST[s.k]} · ${dur(mins(Date.now()-T(s.desde)))}`);
  return `<button class="plate${l?' late':''}${o.problema?' prob':''}${s.k==='manut'?' manut':''}" data-v="${esc(p)}"><div class="bar"><span>${esc(o.problema?'PROBLEMA':s.k==='manut'?'MANUTENÇÃO':'BRASIL')}</span><span>${esc(v.tipoCurto||'')}</span></div><div class="num">${esc(plateLabel(p))}</div>${ignHtml(g)}${big?'':`<div class="sub" style="--c:${COL[s.k]||'#94a3b8'}"><i></i>${esc(sub)}</div>`}</button>`}
-function renderPlates(){const rota=new Set(emRota().map(x=>x.p));const todas=todasPlacas();
+function renderPlates(){const rota=new Set(emRota().map(x=>x.p));const prog=new Set(rotasMapa().map(x=>x.p));const todas=todasPlacas();
  $('plates').innerHTML=todas.map(p=>plateHtml(p)).join('');
- $('platesInfo').textContent=todas.length+' veículos · '+rota.size+' em rota';
- const r=$('platesRota');if(r){r.innerHTML=rota.size?[...rota].sort().map(p=>plateHtml(p)).join('')+(rfoco?'<button class="btn sm rtodas" data-rtodas="1">Mostrar todas as rotas</button>':''):'';r.hidden=!rota.size;
+ $('platesInfo').textContent=todas.length+' veículos · '+rota.size+' em rota'+(prog.size>rota.size?' · '+(prog.size-rota.size)+' aguardando saída':'');
+ const r=$('platesRota');if(r){r.innerHTML=prog.size?[...prog].sort().map(p=>plateHtml(p)).join('')+(rfoco?'<button class="btn sm rtodas" data-rtodas="1">Mostrar todas as rotas</button>':''):'';r.hidden=!prog.size;
   r.querySelectorAll('.plate').forEach(b=>{b.classList.toggle('rf',b.dataset.v===rfoco);b.title=b.dataset.v===rfoco?'Mostrando só esta rota':'Ver só a rota deste veículo'})}}
 function renderCurso(){const l=emRota().sort((a,b)=>T(a.s.desde)-T(b.s.desde));$('emCurso').textContent=l.length+' em rota';
  $('tbCurso').innerHTML=l.length?l.map(({p,s})=>{const late=isLate(s);const onde=s.k==='cliente'||s.k==='ida'?(s.p&&s.p.cliente):s.r&&s.r.destino;return `<tr class="click" data-v="${esc(p)}"><td class="nw"><i class="vc" style="background:${corVeic(p)}"></i><b>${esc(plateLabel(p))}</b></td><td>${s.k==='ida'?'<span class="muted">→ </span>':''}${esc(short(onde,30))}${s.k==='cliente'||s.k==='ida'?eqChips(s.r,s.p):''}</td><td><span class="pill ${late?'late':esc(s.k)}">${esc(ST[s.k])}</span></td><td class="n" style="color:${late?'#fca5a5':'inherit'}">${dur(mins(Date.now()-T(s.desde)))}</td></tr>`}).join(''):'<tr><td colspan="4" class="muted">Nenhum veículo em rota agora.</td></tr>'}
@@ -526,9 +528,9 @@ function drawRotasMapa(){if(!mapEl.clientWidth)return;
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'origin',className:'escuro',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(RM);
   RL=L.layerGroup().addTo(RM);RM.on('dragstart zoomstart',()=>{if(!rmAuto){rmManual=true;$('btnRmFit').hidden=false}})}
  RM.invalidateSize();RL.clearLayers();pinosDestino(RL);
- const todos=emRota();if(rfoco&&!todos.some(x=>x.p===rfoco))rfoco=null;
+ const todos=rotasMapa();if(rfoco&&!todos.some(x=>x.p===rfoco))rfoco=null;
  const list=rfoco?todos.filter(x=>x.p===rfoco):todos,pts=[],semGps=[];
- list.forEach(({p,s})=>{const g=gps[p],c=corVeic(p);const tr=trajetoDe(p,g,s);
+ list.forEach(({p,s})=>{const g=gps[p],c=corVeic(p);const tr=s.wait?null:trajetoDe(p,g,s);const etapa=s.wait?'Aguardando saída':(ST[s.k]||'');
   if(tr&&tr.length>1){L.polyline(tr,{color:'#fff',weight:8,opacity:.9}).addTo(RL);L.polyline(tr,{color:c,weight:5,opacity:1}).addTo(RL);
    const n=tr.length;[.35,.7].forEach(f=>{const i=Math.max(1,Math.min(n-1,Math.round((n-1)*f)));const a=tr[i-1],b2=tr[i];if(a[0]===b2[0]&&a[1]===b2[1])return;
     const ang=Math.atan2((b2[1]-a[1])*Math.cos(a[0]*Math.PI/180),b2[0]-a[0])*180/Math.PI;
@@ -537,17 +539,17 @@ function drawRotasMapa(){if(!mapEl.clientWidth)return;
   const temG=g&&g.lat!=null&&Math.abs(g.lat)>=0.01;pontosColeta(p,s,c,temG?g:null,pts);
   if(!temG){semGps.push(plateLabel(p));return}
   const eqp=eqDe(s.r,s.p)[0];const late=isLate(s);
-  const h=`<div class="lmk-in${late?' atras':''}"><span class="lmk-lab" style="background:${c};border-color:${c};color:#fff">${esc(plateLabel(p))}${late?' ⚠':''}</span><span class="lmk-dot${(g.velocidade_kmh||0)>=3?' mv':''}" style="background:${c}"></span></div>`;
+  const h=`<div class="lmk-in${late?' atras':''}"><span class="lmk-lab" style="background:${c};border-color:${c};color:#fff">${esc(plateLabel(p))}${late?' ⚠':''}${s.wait?' · aguardando':''}</span><span class="lmk-dot${(g.velocidade_kmh||0)>=3?' mv':''}" style="background:${c}"></span></div>`;
   const m=L.marker([g.lat,g.lng],{icon:L.divIcon({className:'lmk',html:h,iconSize:[0,0]}),zIndexOffset:1000,title:plateLabel(p)});
-  m.bindTooltip(`<b>${esc(plateLabel(p))}</b> · ${esc(late?'Atrasado · ':'')}${esc(ST[s.k]||'')}${s.p&&s.p.cliente?'<br>'+esc(short(s.p.cliente,34)):''}${eqp?'<br>'+esc(eqp):''}`,{direction:'top',offset:[0,-14]});
+  m.bindTooltip(`<b>${esc(plateLabel(p))}</b> · ${esc(late?'Atrasado · ':'')}${esc(etapa)}${s.p&&s.p.cliente?'<br>'+esc(short(s.p.cliente,34)):''}${eqp?'<br>'+esc(eqp):''}`,{direction:'top',offset:[0,-14]});
   m.on('click',()=>openVeh(p));RL.addLayer(m);pts.push([g.lat,g.lng])});
  let msg=mapEl.querySelector('.rmmsg');if(!msg){msg=document.createElement('div');msg.className='rmmsg';mapEl.appendChild(msg)}
  msg.classList.toggle('meio',!list.length);msg.hidden=!!(list.length&&!semGps.length);
- msg.textContent=!list.length?'Nenhum veículo em rota agora':'Sem posição de GPS: '+semGps.join(', ');
+ msg.textContent=!list.length?'Nenhuma rota programada para hoje':'Sem posição de GPS: '+semGps.join(', ');
  let inf=mapEl.querySelector('.rminfo');if(!inf){inf=document.createElement('div');inf.className='rminfo';mapEl.appendChild(inf)}
  if(rfoco&&list.length){const {p,s}=list[0],r=s.r||{},m=metrics(r),c=corVeic(p);
   inf.hidden=false;inf.style.setProperty('--c',c);
-  inf.innerHTML=`<b>${esc(plateLabel(p))}</b>${r.motorista?' · '+esc(r.motorista):''}<br>${esc(isLate(s)?'Atrasado · ':'')}${esc(ST[s.k]||'')}${s.p&&s.p.cliente?' · '+esc(short(s.p.cliente,28)):''}<br>${m.feitas} de ${m.total} coletas · destino: ${esc(short(r.destino||'—',26))}`}else inf.hidden=true;
+  inf.innerHTML=`<b>${esc(plateLabel(p))}</b>${r.motorista?' · '+esc(r.motorista):''}<br>${esc(isLate(s)?'Atrasado · ':'')}${esc(s.wait?'Aguardando saída':(ST[s.k]||''))}${s.p&&s.p.cliente?' · '+esc(short(s.p.cliente,28)):''}<br>${m.feitas} de ${m.total} coletas · destino: ${esc(short(r.destino||'—',26))}`}else inf.hidden=true;
  if(!rmManual&&pts.length){rmAuto=true;try{pts.length===1?RM.setView(pts[0],14,{animate:false}):RM.fitBounds(L.latLngBounds(pts),{padding:[50,50],maxZoom:15,animate:false})}finally{rmAuto=false}}}
 function drawMap(){if(window.L)return drawRotasMapa();const W=mapEl.clientWidth,H=mapEl.clientHeight;if(!W)return;
  const list=emRota().map(({p,s})=>({p,s,cli:(s.p&&s.p.cliente)||(s.r&&(stopsDone(s.r).slice(-1)[0]||{}).cliente)||'Cliente',dst:s.r&&s.r.destino}));
