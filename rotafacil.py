@@ -59,6 +59,16 @@ ACESSOS_DIAS = 90  # histórico guardado
 SEGURO = os.environ.get("COOKIE_INSEGURO", "") != "1"
 
 
+def _normaliza_nome(n: str) -> str:
+    import unicodedata
+    n = unicodedata.normalize("NFKD", str(n or "")).encode("ascii", "ignore").decode()
+    return " ".join(n.lower().split())
+
+
+# quem vê o histórico de acessos (aba Acessos): nomes separados por vírgula na variável ADMIN_NOMES
+ADMINS = {_normaliza_nome(x) for x in os.environ.get("ADMIN_NOMES", "João Neto").split(",") if x.strip()}
+
+
 def agora() -> str:
     return datetime.now(BR).isoformat(timespec="seconds")
 
@@ -483,6 +493,9 @@ def registrar(mcp, secret: str, base_url: str, posicoes: Callable[[], Any],
             return ""
         return _nome_de_b64(n)
 
+    def eh_admin(req: Request) -> bool:
+        return _normaliza_nome(nome_de(req)) in ADMINS
+
     def chave_ok(req: Request) -> bool:
         return hmac.compare_digest(req.path_params.get("secret", ""), secret)
 
@@ -650,12 +663,14 @@ label{{display:block;font-size:14px;color:#c9e4d6;margin:12px 0 6px}}.obs{{font-
         _limpeza["t"] = time.time()
         corte = (datetime.now(BR) - timedelta(days=ACESSOS_DIAS)).isoformat(timespec="seconds")
         for d in banco.lista("acessos"):
-            if (d["data"].get("ultimo") or "") < corte:
+            # guarda só o último acesso de cada pessoa (ids "u-..."); apaga o formato antigo, um registro por visita
+            if not d["id"].startswith("u-") or (d["data"].get("ultimo") or "") < corte:
                 banco.delete("acessos", d["id"])
 
     @mcp.custom_route("/app/{secret}/api/presenca", methods=["POST"])
     async def api_presenca(req: Request):
-        """Sinal de vida do painel aberto: cria a visita no primeiro sinal e estende a cada minuto."""
+        """Sinal de vida do painel aberto, um por minuto. Guarda só o ÚLTIMO acesso de cada colaborador:
+        entrada, último sinal e aparelho. Uma conexão nova (depois de PRESENCA_FOLGA sem sinal) substitui a anterior."""
         if not ok(req):
             return nf()
         try:
@@ -666,25 +681,26 @@ label{{display:block;font-size:14px;color:#c9e4d6;margin:12px 0 6px}}.obs{{font-
         if not (8 <= len(visita) <= 40) or not all(c.isalnum() or c == "-" for c in visita):
             return JSONResponse({"erro": "visita inválida"}, status_code=400)
         nome, quando = nome_de(req), agora()
-        doc = banco.get("acessos", visita)
-        if doc and doc.get("nome") == nome and (
-                datetime.now(BR) - datetime.fromisoformat(doc["ultimo"])).total_seconds() <= PRESENCA_FOLGA:
+        chave = "u-" + "-".join(_normaliza_nome(nome).split())[:80]
+        doc = banco.get("acessos", chave)
+        if doc and (datetime.now(BR) - datetime.fromisoformat(doc["ultimo"])).total_seconds() <= PRESENCA_FOLGA:
             doc["ultimo"] = quando
+            doc["nome"] = nome
         else:
-            # visita nova (ou o computador dormiu e voltou): começa outro registro
-            if doc:
-                visita = f"{visita[:30]}-{secrets.token_hex(4)}"
             doc = {"nome": nome, "entrada": quando, "ultimo": quando,
                    "aparelho": _aparelho(req.headers.get("user-agent", ""))}
-        await asyncio.to_thread(banco.set, "acessos", visita, doc)
+        await asyncio.to_thread(banco.set, "acessos", chave, doc)
         await asyncio.to_thread(_limpar_acessos)
-        return JSONResponse({"nome": nome, "visita": visita, "intervalo": PRESENCA_SEG}, headers=sem_cache)
+        return JSONResponse({"nome": nome, "visita": visita, "intervalo": PRESENCA_SEG, "admin": eh_admin(req)},
+                            headers=sem_cache)
 
     @mcp.custom_route("/app/{secret}/api/acessos", methods=["GET"])
     async def api_acessos(req: Request):
-        """Histórico de acessos (somente leitura) dos últimos N dias."""
+        """Histórico de acessos (somente leitura) dos últimos N dias. Só para os nomes em ADMIN_NOMES."""
         if not ok(req):
             return nf()
+        if not eh_admin(req):
+            return JSONResponse({"erro": "restrito"}, status_code=403, headers=sem_cache)
         try:
             dias = max(1, min(ACESSOS_DIAS, int(req.query_params.get("dias") or 7)))
         except ValueError:
