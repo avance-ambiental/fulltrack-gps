@@ -22,6 +22,7 @@
 .rminfo[hidden]{display:none}
 #platesRota .plate.rf{outline:3px solid #4ade80;outline-offset:2px}
 #platesRota .rtodas{align-self:center}
+#gcard:not(.max){display:flex;flex-direction:column}#gcard:not(.max) #gmap{flex:1}
 .so-rotas .app,.so-rotas #rfSisgr{display:none!important}
 .so-rotas #rcard{margin:12px;height:calc(100vh - 24px);display:flex;flex-direction:column}
 .so-rotas #map{flex:1;min-height:0}
@@ -208,7 +209,7 @@ dialog .in{padding:18px}
 .gchips button i{width:8px;height:8px;border-radius:50%;background:#64748b;flex:none}
 .gchips button[aria-pressed=true]{background:linear-gradient(135deg,#22c55e,#15803d);border-color:#16a34a;color:#fff}
 .gchips button.sg{opacity:.55}
-#gmapL:not(.perto) .lmk-in:not(.foco) .lmk-lab{display:none}
+
 .eq{display:inline-block;font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:99px;background:#1e3a2c;color:#bbf7d0;border:1px solid #2f6b4f;margin-left:6px;white-space:nowrap;vertical-align:1px}
 .eqgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
 .eqgrid ul{list-style:none;margin:8px 0 0;padding:0}.eqgrid li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13.5px}.eqgrid li span{color:var(--mute);white-space:nowrap}
@@ -263,7 +264,7 @@ aside button[aria-selected=true]{background:linear-gradient(90deg,rgba(34,197,94
       <div class="card"><h2>Posição dos veículos <em id="gpsListInfo"></em></h2><div class="scroll"><table><thead><tr><th>Veículo</th><th class="n">Vel.</th><th>Ignição</th><th class="n">Hodômetro</th><th class="n">GPS há</th><th>Onde</th></tr></thead><tbody id="tbGps"></tbody></table></div></div>
     </div>
     <div class="g2">
-      <div class="card" id="rcard"><div class="plates" id="platesRota" style="margin-bottom:12px"></div><h2>Rotas agora <em><span>toque na placa acima para ver só a rota dela · S saída · ① ② coletas (cheio = feita) · linha cheia = feito · tracejado = falta</span><button class="btn sm" id="btnRmFit" hidden>Enquadrar</button></em></h2><div class="fig" id="map"><svg></svg></div></div>
+      <div class="card" id="rcard"><div class="plates" id="platesRota" style="margin-bottom:12px"></div><h2>Rotas agora <em><span>toque na placa acima para ver só a rota dela · ① ② ordem das coletas na roteirização do SISGR (cheio = feita) · S saída · linha = caminho feito (GPS)</span><button class="btn sm" id="btnRmFit" hidden>Enquadrar</button></em></h2><div class="fig" id="map"><svg></svg></div></div>
       <div class="card"><h2>Em curso <em id="emCurso"></em></h2><div class="scroll"><table><thead><tr><th>Veículo</th><th>Onde</th><th>Etapa</th><th class="n">Há</th></tr></thead><tbody id="tbCurso"></tbody></table></div></div>
     </div>
     <div class="card"><h2>Linha do tempo de hoje <em><span class="lg" style="--c:var(--blue2)">Deslocamento</span><span class="lg" style="--c:var(--amber)">Atendimento</span><span class="lg" style="--c:var(--violet)">Última coleta → destino final</span></em></h2><div class="gantt" id="gantt"></div></div>
@@ -329,7 +330,7 @@ aside button[aria-selected=true]{background:linear-gradient(90deg,rgba(34,197,94
   <div class="row" style="margin:16px 0 0;justify-content:flex-end"><button class="btn" type="button" id="fCancel">Cancelar</button><button class="btn pri" type="submit">Salvar</button></div>
   <p class="msg err" id="fErr" hidden></p>
 </form></dialog>
-<datalist id="dests"><option>Aterro Orizon – João Pessoa</option><option>Waste – Conde</option><option>Eve Ambiental – Paulista</option><option>Waste Sousa</option><option>Central de triagem / reciclagem</option><option>Pátio Avance</option></datalist>
+<datalist id="dests"><option>Aterro Orizon – João Pessoa</option><option>Waste – Conde</option><option>Eve Ambiental – Paulista</option><option>UTR Sousa – Unidade Sousa Tratamento de Resíduos</option><option>Aterro Ecosolo – Guarabira</option><option>Aterro Ecosolo – Campina Grande</option><option>CTR Sertão – Eco Forte (São José do Bonfim)</option><option>CTTR Potiguar – Vera Cruz (RN)</option><option>Brasoleo – Assu (RN)</option><option>Waste Sousa</option><option>Central de triagem / reciclagem</option><option>Pátio Avance</option></datalist>
 
 <script>
 /* Rota Avance fora do Claude: banco no servidor, com atualização a cada poucos segundos */
@@ -481,10 +482,16 @@ function renderEquip(){const g=$('eqGrid');if(!g)return;const ps=eqPares();
 const DESTINOS=[
  {id:'orizon',nome:'Aterro Orizon – João Pessoa',curto:'Aterro Orizon',cidade:'Santa Rita / João Pessoa – PB',recebe:'Classe I e II · aterro sanitário',chaves:['orizon','aterro'],lat:-7.2198,lng:-34.9575},
  {id:'waste',nome:'Waste – Conde',curto:'Waste Conde',cidade:'Conde – PB',recebe:'RSS (saúde): incineração e autoclave · Classe I: incineração',chaves:['waste – conde','waste conde','destinação final – base','base'],lat:null,lng:null},
- {id:'eve',nome:'Eve Ambiental – Paulista',curto:'Eve Ambiental',cidade:'Paulista – PE (Av. Dr. Rinaldo de Pinho Alves, 2680, Paratibe)',recebe:'Efluentes classe I e II · tratamento',chaves:['eve','efluente'],lat:-7.9386,lng:-34.9022}];
+ {id:'eve',nome:'Eve Ambiental – Paulista',curto:'Eve Ambiental',cidade:'Paulista – PE (Av. Dr. Rinaldo de Pinho Alves, 2680, Paratibe)',recebe:'Efluentes classe I e II · tratamento',chaves:['eve','efluente'],lat:-7.9386,lng:-34.9022},
+ {id:'utr',nome:'UTR Sousa – Unidade Sousa Tratamento de Resíduos',curto:'UTR Sousa',cidade:'Sousa – PB (PB-383)',recebe:'Classe II e efluentes · aterro e tratamento',chaves:['utr','unidade sousa','tratamento de resíduos sousa'],lat:-6.68762,lng:-38.25045},
+ {id:'ecosolo-gba',nome:'Aterro Ecosolo – Guarabira',curto:'Ecosolo Guarabira',cidade:'Guarabira – PB (Ecoparque Guarabira, zona rural)',recebe:'Aterro sanitário',chaves:['ecosolo guarabira','ecossolo guarabira','ecoparque guarabira','guarabira'],lat:-6.92308,lng:-35.45288},
+ {id:'ecosolo-cg',nome:'Aterro Ecosolo – Campina Grande',curto:'Ecosolo Campina Grande',cidade:'Campina Grande – PB (Ecoparque Campina Grande, Catolé de Boa Vista)',recebe:'Aterro sanitário',chaves:['ecosolo campina','ecossolo campina','ecoparque campina','campina grande'],lat:-7.27456,lng:-36.01782},
+ {id:'ctr-sertao',nome:'CTR Sertão – Eco Forte (São José do Bonfim)',curto:'CTR Sertão',cidade:'São José do Bonfim – PB (Sítio Antonicas, Estrada dos Mares)',recebe:'Aterro sanitário (250 t/dia)',chaves:['ctr sertão','ctr sertao','eco forte','ecoforte','são josé do bonfim','sao jose do bonfim'],lat:-7.12754,lng:-37.27115},
+ {id:'cttr-potiguar',nome:'CTTR Potiguar – Vera Cruz (RN)',curto:'CTTR Potiguar',cidade:'Vera Cruz – RN (zona rural; Vera Cruz Ambiental / Grupo Marquise)',recebe:'Classe II · aterro sanitário',chaves:['cttr potiguar','ctr potiguar','potiguar','vera cruz ambiental','vera cruz'],lat:-6.02067,lng:-35.43356},
+ {id:'brasoleo',nome:'Brasoleo – Assu (RN)',curto:'Brasoleo',cidade:'Assu – RN',recebe:'Tipo de resíduo a confirmar',chaves:['brasoleo','brasóleo','bras oleo','bras óleo'],lat:-5.5836,lng:-36.9139}];
 let destPos={};
 const destinos=()=>DESTINOS.map(d=>Object.assign({},d,destPos[d.id]||{}));
-const destinoDe=nome=>{const n=String(nome||'').toLowerCase();if(!n)return null;return destinos().find(d=>d.nome.toLowerCase()===n)||destinos().find(d=>d.chaves.some(k=>n.includes(k)))||null};
+const destinoDe=nome=>{const n=String(nome||'').toLowerCase();if(!n)return null;const ex=destinos().find(d=>d.nome.toLowerCase()===n);if(ex)return ex;let m=null,t=0;destinos().forEach(d=>d.chaves.forEach(k=>{if(n.includes(k)&&k.length>t){m=d;t=k.length}}));return m};
 const temPos=d=>d&&typeof d.lat==='number'&&typeof d.lng==='number';
 function pinosDestino(camada){destinos().filter(temPos).forEach(d=>{
  const m=L.marker([d.lat,d.lng],{icon:L.divIcon({className:'lmk',html:`<div class="dmk-in"><span class="dmk-sq"></span><span class="dmk-lab">${esc(d.curto)}${d.aprox?' (aprox.)':''}</span></div>`,iconSize:[0,0]}),zIndexOffset:500,title:d.nome});
@@ -518,8 +525,7 @@ function pontosColeta(p,s,c,g,pts){const r=s.r||{};const b=r.base==='Avance'?'a'
   const mk=L.marker([gk.lat,gk.lng],{icon:L.divIcon({className:'lmk',html:`<div class="pc pc-${est}" style="--c:${c}">${esc(pa.seq||'')}</div>`,iconSize:[0,0]}),zIndexOffset:800,title:(pa.seq?pa.seq+'. ':'')+pa.cliente});
   mk.bindPopup(`<b>${esc((pa.seq?pa.seq+'. ':'')+pa.cliente)}</b><br><span style="color:${c};font-weight:700">● ${esc(plateLabel(p))}</span>${eq?' · '+esc(eq):''}<br>${esc(sit)}${gk.precisao!=='endereço'?'<br><i style="color:#b45309">Posição aproximada ('+esc(gk.precisao)+')</i>':''}`);
   RL.addLayer(mk);pts.push([gk.lat,gk.lng]);if(!pa.fim&&!pa.pulada)fut.push([gk.lat,gk.lng])});
- const dd=destinoDe(r.destino);const seq=g?[[g.lat,g.lng],...fut]:fut.slice();if(temPos(dd)&&(fut.length||g)){seq.push([dd.lat,dd.lng]);if(s.k==='destino'||s.k==='nodestino')pts.push([dd.lat,dd.lng])}
- if(seq.length>1){L.polyline(seq,{color:'#fff',weight:6,opacity:.7,dashArray:'8 9'}).addTo(RL);L.polyline(seq,{color:c,weight:3,opacity:.95,dashArray:'8 9'}).addTo(RL)}}
+ const dd=destinoDe(r.destino);if(temPos(dd)&&(s.k==='destino'||s.k==='nodestino'))pts.push([dd.lat,dd.lng])}
 let rfoco=null;
 function rotaFoco(p){rfoco=rfoco===p?null:p;rmManual=false;$('btnRmFit').hidden=true;renderPlates();drawMap()}
 function drawRotasMapa(){if(!mapEl.clientWidth)return;
