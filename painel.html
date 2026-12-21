@@ -178,6 +178,11 @@ dialog .in{padding:18px}
  .donut{grid-template-columns:120px minmax(0,1fr)}
 }
 @media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:left}.stack td::before{content:attr(data-l);color:var(--mute);font-size:12px}}
+.acagora{display:flex;flex-wrap:wrap;gap:10px}
+.acon{display:flex;align-items:center;gap:10px;background:#0f3a2a;border:1px solid #166534;border-radius:10px;padding:10px 14px}
+.acon b{color:#fff}.acon span{font-size:13px;color:#bbf7d0}
+.acper{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--mute)}
+#quem{display:block;color:var(--ink);margin-bottom:8px}#quem a{color:var(--blue2)}
 </style>
 
 <div class="app">
@@ -187,8 +192,9 @@ dialog .in{padding:18px}
   <button data-t="rotas" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8a3 3 0 000-6H8a3 3 0 010-6h8"/></svg>Rotas</button>
   <button data-t="motorista" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>Motorista</button>
   <button data-t="frota" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>Frota</button>
+  <button data-t="acessos" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0114 0"/><path d="M19 4v4l2 1"/></svg>Acessos</button>
   <button data-senha="1" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>Senha da Fulltrack</button>
-  <div class="foot">Avance + Waste<br>Rotas e atendimentos: SISGR<br>Início e finalização: motorista</div>
+  <div class="foot"><span id="quem" hidden></span>Avance + Waste<br>Rotas e atendimentos: SISGR<br>Início e finalização: motorista</div>
 </aside>
 
 <main>
@@ -229,6 +235,15 @@ dialog .in{padding:18px}
       <label>Meu veículo<select id="drvPlaca"></select></label>
       <div id="drvBox"></div>
     </div>
+  </section>
+
+  <section id="p-acessos" hidden>
+    <div class="row"><p class="muted" style="margin:0;max-width:640px">Quem abriu o painel, a hora em que entrou e quanto tempo ficou conectado. O painel aberto manda um sinal por minuto; quando os sinais param, o acesso termina no último sinal recebido.</p>
+      <label class="acper">Período <select id="acDias"><option value="1">Hoje</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select></label></div>
+    <p class="msg err" id="acErr" hidden></p>
+    <div class="card"><h2>No painel agora</h2><div id="acAgora" class="acagora"></div></div>
+    <div class="card scroll" style="margin-top:14px"><h2>Tempo conectado por colaborador <em>por dia</em></h2><table class="stack"><thead><tr><th>Colaborador</th><th>Dia</th><th>Primeiro acesso</th><th>Último sinal</th><th class="n">Acessos</th><th class="n">Tempo conectado</th></tr></thead><tbody id="tbAcResumo"></tbody></table></div>
+    <div class="card scroll" style="margin-top:14px"><h2>Cada acesso</h2><table class="stack"><thead><tr><th>Colaborador</th><th>Entrou</th><th>Saiu</th><th class="n">Tempo</th><th>Aparelho</th></tr></thead><tbody id="tbAc"></tbody></table></div>
   </section>
 
   <section id="p-frota" hidden>
@@ -292,6 +307,13 @@ async function sisgr(){try{const j=await (await fetch(API+'sisgr',{cache:'no-sto
  const falta=Object.values(j.bases||{}).filter(b=>!b.conectado||b.erro);
  if(!falta.length){fx.hidden=true;return}
  fx.hidden=false;fx.innerHTML='<b>SISGR:</b> '+falta.map(b=>`${b.erro?'a autorização da '+b.nome+' precisa ser refeita':b.nome+' ainda não autorizada'} <a href="${b.conectar.replace(/^\/app\/[^/]+\//,'')}">Conectar ${b.nome}</a>`).join(' · ')}catch(e){}}
+/* registro de acessos: um sinal por minuto enquanto o painel estiver aberto */
+let visita=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');
+async function presenca(){try{const r=await fetch(API+'presenca',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({visita}),cache:'no-store'});
+ if(!r.ok)return;const j=await r.json();visita=j.visita||visita;const q=document.getElementById('quem');
+ if(q&&j.nome){q.hidden=false;q.replaceChildren('Conectado como ',Object.assign(document.createElement('b'),{textContent:j.nome}),document.createElement('br'),Object.assign(document.createElement('a'),{href:'sair',textContent:'Trocar usuário'}))}}catch(e){}}
+presenca();setInterval(presenca,60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)presenca()});
 addEventListener('DOMContentLoaded',()=>{const fx=document.createElement('div');fx.id='rfSisgr';fx.hidden=true;
  fx.style.cssText='position:sticky;top:0;z-index:50;background:#3b2a06;border-bottom:1px solid #92400e;color:#fde68a;padding:10px 16px;font:500 14px/1.4 Inter,system-ui,sans-serif';
  document.body.prepend(fx);sisgr();setInterval(sisgr,60000)});
@@ -306,7 +328,7 @@ const LATE={ida:60,cliente:45,destino:120,nodestino:60,retorno:90};
 const SERVERS=[{s:'https://avance.sisgr.com/mcp/sisgr',alts:['SISGR - AVANCE'],p:'a',n:'Avance',dest:'Aterro sanitário'},{s:'SISGR - WASTE',alts:[],p:'w',n:'Waste',dest:'Destinação final – Base'}];
 const ALLNAMES=SERVERS.flatMap(S=>[S.s,...S.alts]);
 let listed=null;async function nameFor(mcp,S){if(!listed){try{listed=((await mcp.listTools()).servers||[]).filter(x=>(x.tools||[]).length).map(x=>x.server)}catch(e){listed=[]}}return [S.s,...S.alts].find(n=>listed.includes(n))||S.s}
-const TITLES={geral:'Operação ao vivo',rotas:'Rotas do dia',motorista:'Modo motorista',frota:'Frota ativa'};
+const TITLES={geral:'Operação ao vivo',rotas:'Rotas do dia',motorista:'Modo motorista',frota:'Frota ativa',acessos:'Acessos ao painel'};
 const $=id=>document.getElementById(id);
 const ONLINE=location.href;
 const useCap=n=>(window.claude&&typeof window.claude.use==='function')?window.claude.use(n):Promise.resolve(null);
@@ -653,7 +675,7 @@ $('fRota').addEventListener('submit',async ev=>{ev.preventDefault();if(!db)retur
  catch(e){$('fErr').hidden=false;$('fErr').textContent='Não gravou ('+(e.code||e.message)+').'}});
 
 /* ---------- events ---------- */
-function tab(k){view=k;document.querySelectorAll('aside button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===k));['geral','rotas','motorista','frota'].forEach(x=>$('p-'+x).hidden=x!==k);$('hTit').textContent=TITLES[k];if(k==='motorista')renderDrv();if(k==='geral'){drawMap();drawDonut()}}
+function tab(k){view=k;document.querySelectorAll('aside button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===k));['geral','rotas','motorista','frota','acessos'].forEach(x=>$('p-'+x).hidden=x!==k);$('hTit').textContent=TITLES[k];if(k==='motorista')renderDrv();if(k==='geral'){drawMap();drawDonut()}if(k==='acessos')loadAcessos()}
 function setMax(on){const c=$('gcard');c.classList.toggle('max',on);$('btnFull').textContent=on?'Fechar mapa grande':'Tela cheia';setTimeout(()=>{drawGmap();diag('tela-cheia',{erroDesenho:window.__gmapErr||''})},300)}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)setMax(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('gcard').classList.contains('max'))setMax(false)});
@@ -680,6 +702,28 @@ $('dia').value=dia;$('dia').onchange=e=>{dia=e.target.value||hoje();subRot();ren
 function fromHash(){const h=decodeURIComponent(location.hash.slice(1));if(/^[A-Z0-9-]{6,9}$/.test(h)&&allPlacas().includes(h)&&openPlaca!==h)openVeh(h)}
 window.addEventListener('hashchange',fromHash);
 setInterval(()=>{renderKpis();renderPlates();renderGps();renderCurso();drawMap();renderGantt();renderTempos()},30000);
+
+/* ---------- acessos ao painel ---------- */
+const acMs=v=>new Date(v).getTime();
+const acHora=v=>new Date(v).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+const acDia=v=>new Date(v).toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'});
+function acDur(ms){const m=Math.floor(ms/60000);if(m<1)return'menos de 1 min';const h=Math.floor(m/60);return h?`${h} h ${String(m%60).padStart(2,'0')} min`:`${m} min`}
+function acSoma(iv){iv=iv.slice().sort((a,b)=>a[0]-b[0]);let tot=0,ini=null,fim=null;for(const[a,b]of iv){if(fim===null||a>fim){if(fim!==null)tot+=fim-ini;ini=a;fim=b}else fim=Math.max(fim,b)}return fim===null?0:tot+fim-ini}
+async function loadAcessos(){if(view!=='acessos')return;const e=$('acErr');
+ try{const r=await fetch('api/acessos?dias='+$('acDias').value,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);renderAcessos(await r.json());e.hidden=true}
+ catch(x){e.hidden=false;e.textContent=location.protocol.startsWith('http')?'Não foi possível carregar os acessos ('+x.message+'). Tente de novo em instantes.':'Os acessos só aparecem no painel online.'}}
+function renderAcessos(j){const agora=acMs(j.agora),folga=(j.folga||150)*1000;
+ const vs=(j.acessos||[]).map(a=>{const on=agora-acMs(a.ultimo)<=folga,ini=acMs(a.entrada),fim=on?agora:acMs(a.ultimo);return Object.assign({},a,{on,ini,fim})});
+ const pessoas={};vs.filter(v=>v.on).forEach(v=>{const p=pessoas[v.nome];if(!p||v.ini<p.ini)pessoas[v.nome]=v});
+ const ag=Object.values(pessoas);
+ $('acAgora').innerHTML=ag.length?ag.map(v=>`<div class="acon"><i class="dot on"></i><div><b>${esc(v.nome)}</b><br><span>desde ${esc(acHora(v.entrada))} · ${esc(acDur(agora-v.ini))}</span></div></div>`).join(''):'<p class="muted" style="margin:0">Ninguém com o painel aberto neste momento.</p>';
+ const g={};vs.forEach(v=>{const k=v.nome+'|'+v.entrada.slice(0,10);(g[k]=g[k]||{nome:v.nome,dia:v.entrada,vs:[]}).vs.push(v)});
+ const res=Object.values(g).sort((a,b)=>b.dia.slice(0,10).localeCompare(a.dia.slice(0,10))||a.nome.localeCompare(b.nome));
+ $('tbAcResumo').innerHTML=res.length?res.map(x=>{const ini=Math.min(...x.vs.map(v=>v.ini)),fim=Math.max(...x.vs.map(v=>v.fim)),agoraOn=x.vs.some(v=>v.on);
+  return `<tr><td data-l="Colaborador"><b>${esc(x.nome)}</b></td><td data-l="Dia">${esc(acDia(x.dia))}</td><td data-l="Primeiro acesso">${esc(acHora(ini))}</td><td data-l="Último sinal">${agoraOn?'<span class="pill fim">conectado agora</span>':esc(acHora(fim))}</td><td data-l="Acessos" class="n">${x.vs.length}</td><td data-l="Tempo conectado" class="n"><b>${esc(acDur(acSoma(x.vs.map(v=>[v.ini,v.fim]))))}</b></td></tr>`}).join(''):'<tr><td colspan="6" class="muted">Nenhum acesso no período.</td></tr>';
+ $('tbAc').innerHTML=vs.length?vs.map(v=>`<tr><td data-l="Colaborador"><b>${esc(v.nome)}</b></td><td data-l="Entrou" class="nw">${esc(acDia(v.entrada))}, ${esc(acHora(v.entrada))}</td><td data-l="Saiu" class="nw">${v.on?'<span class="pill fim">conectado agora</span>':esc(acHora(v.ultimo))}</td><td data-l="Tempo" class="n">${esc(acDur(v.fim-v.ini))}</td><td data-l="Aparelho">${esc(v.aparelho||'—')}</td></tr>`).join(''):'<tr><td colspan="5" class="muted">Nenhum acesso no período.</td></tr>'}
+$('acDias').onchange=loadAcessos;
+setInterval(loadAcessos,30000);
 
 /* ---------- live data ---------- */
 function live(on,t){$('dot').className='dot'+(on?' on':'');$('liveTxt').textContent=t}

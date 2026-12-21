@@ -11,6 +11,8 @@ Rotas (todas exigem a chave secreta, menos o retorno do SISGR, protegido pelo "s
   /app/<chave>/api/sync             sincroniza agora (POST, ?dia=AAAA-MM-DD)
   /app/<chave>/api/sisgr            situação da autorização de cada base
   /app/<chave>/api/importar         importa documentos (POST {colecao: {id: dados}})
+  /app/<chave>/api/presenca         sinal de vida do painel aberto, 1 por minuto (POST {visita})
+  /app/<chave>/api/acessos          quem acessou, quando e por quanto tempo (?dias=7)
   /app/<chave>/sisgr/<a|w>/conectar inicia a autorização no SISGR
   /sisgr/retorno                    volta do SISGR depois da autorização
 """
@@ -20,6 +22,7 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import html
 import json
 import os
 import secrets
@@ -46,6 +49,13 @@ BASES = {
     "w": {"nome": "Waste", "host": os.environ.get("SISGR_WASTE", "https://wasteconde.sisgr.com"), "dest": "Destinação final – Base"},
 }
 COLECOES = {"frota", "ops", "rotas", "config", "diag"}
+# Registro de acessos: cada abertura do painel manda um sinal por minuto; sem sinal por mais
+# de PRESENCA_FOLGA segundos, a visita é considerada encerrada no último sinal recebido.
+PRESENCA_SEG = 60
+PRESENCA_FOLGA = 150
+ACESSOS_DIAS = 90  # histórico guardado
+# cookie só por HTTPS; para testar no computador (http://localhost) use COOKIE_INSEGURO=1
+SEGURO = os.environ.get("COOKIE_INSEGURO", "") != "1"
 
 
 def agora() -> str:
@@ -152,6 +162,13 @@ _pendentes: dict[str, dict] = {}
 
 def _b64(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+def _nome_de_b64(n: str) -> str:
+    try:
+        return base64.urlsafe_b64decode(n + "=" * (-len(n) % 4)).decode("utf-8")
+    except Exception:
+        return ""
 
 
 def _cred(p: str) -> dict:
@@ -354,15 +371,29 @@ def registrar(mcp, secret: str, base_url: str, posicoes: Callable[[], Any]) -> N
     # Senha de acesso ao painel (variável APP_SENHA no Render). Sem ela, vale só a chave do link.
     senha_app = os.environ.get("APP_SENHA", "")
     COOKIE = "gr_sessao"
+    COOKIE_NOME = "gr_nome"  # nome do colaborador, assinado, para o registro de acessos
 
     def _sessao_valida() -> str:
-        return hmac.new(secret.encode(), ("sessao:" + senha_app).encode(), hashlib.sha256).hexdigest()
+        # "sessao2": quem entrou antes do registro de acessos precisa entrar de novo e informar o nome
+        return hmac.new(secret.encode(), ("sessao2:" + senha_app).encode(), hashlib.sha256).hexdigest()
+
+    def _assina_nome(nome: str) -> str:
+        n = _b64(nome.encode("utf-8"))
+        return n + "." + hmac.new(secret.encode(), ("nome:" + n).encode(), hashlib.sha256).hexdigest()[:32]
+
+    def nome_de(req: Request) -> str:
+        bruto = req.cookies.get(COOKIE_NOME, "")
+        n = bruto.partition(".")[0]
+        if not n or not hmac.compare_digest(bruto, _assina_nome(_nome_de_b64(n))):
+            return ""
+        return _nome_de_b64(n)
 
     def chave_ok(req: Request) -> bool:
         return hmac.compare_digest(req.path_params.get("secret", ""), secret)
 
     def logado(req: Request) -> bool:
-        return not senha_app or hmac.compare_digest(req.cookies.get(COOKIE, ""), _sessao_valida())
+        senha_ok = not senha_app or hmac.compare_digest(req.cookies.get(COOKIE, ""), _sessao_valida())
+        return senha_ok and bool(nome_de(req))
 
     def ok(req: Request) -> bool:
         return chave_ok(req) and logado(req)
@@ -372,7 +403,7 @@ def registrar(mcp, secret: str, base_url: str, posicoes: Callable[[], Any]) -> N
 
     sem_cache = {"Cache-Control": "no-store"}
 
-    def tela_login(aviso: str = "", status: int = 200) -> HTMLResponse:
+    def tela_login(aviso: str = "", status: int = 200, nome: str = "") -> HTMLResponse:
         return HTMLResponse(f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>Entrar · Gestão de Rota Avance</title>
@@ -381,10 +412,14 @@ form{{width:min(380px,100%);background:#111b30;border:1px solid #22304d;border-r
 h1{{font-size:24px;margin:0 0 6px}}p{{color:#8b9ab6;margin:0 0 18px;font-size:14px}}
 input{{width:100%;box-sizing:border-box;font:16px system-ui;padding:12px;border-radius:9px;border:1px solid #22304d;background:#0d1628;color:#e7edf7}}
 button{{margin-top:14px;width:100%;min-height:46px;border:0;border-radius:9px;background:#3b82f6;color:#fff;font:600 16px system-ui;cursor:pointer}}
+label{{display:block;font-size:14px;color:#c7d2e5;margin:12px 0 6px}}.obs{{font-size:13px;margin:14px 0 0}}
 .av{{background:#3a1418;border:1px solid #7f1d1d;color:#fecaca;border-radius:9px;padding:10px 12px;margin-bottom:14px;font-size:14px}}</style></head>
 <body><form method="post" action="/app/{secret}/entrar"><h1>Gestão de Rota Avance</h1>
-<p>Digite a senha de acesso da equipe.</p>{f'<div class="av">{aviso}</div>' if aviso else ''}
-<input type="password" name="senha" autocomplete="current-password" aria-label="Senha" autofocus required>
+<p>{'Informe seu nome e a senha de acesso da equipe.' if senha_app else 'Informe seu nome para entrar.'}</p>{f'<div class="av">{aviso}</div>' if aviso else ''}
+<label for="nome">Seu nome</label>
+<input id="nome" name="nome" autocomplete="name" maxlength="60" value="{html.escape(nome)}" autofocus required>
+{'<label for="senha">Senha da equipe</label><input id="senha" type="password" name="senha" autocomplete="current-password" required>' if senha_app else ''}
+<p class="obs">O painel registra a hora em que você entrou e quanto tempo ficou conectado.</p>
 <button type="submit">Entrar</button></form></body></html>""", status_code=status,
                             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
 
@@ -392,16 +427,18 @@ button{{margin-top:14px;width:100%;min-height:46px;border:0;border-radius:9px;ba
     async def app_entrar(req: Request):
         if not chave_ok(req):
             return HTMLResponse("Não encontrado", 404)
-        if not senha_app:
-            return RedirectResponse(f"/app/{secret}/", 303)
         form = urllib.parse.parse_qs((await req.body()).decode("utf-8", "replace"))
+        nome = " ".join((form.get("nome") or [""])[0].split())[:60]
+        if len(nome) < 2:
+            return tela_login("Informe seu nome.", 400, nome)
         digitada = (form.get("senha") or [""])[0]
-        if not hmac.compare_digest(digitada.encode(), senha_app.encode()):
+        if senha_app and not hmac.compare_digest(digitada.encode(), senha_app.encode()):
             await asyncio.sleep(1.5)  # freia tentativas repetidas
-            return tela_login("Senha incorreta.", 401)
+            return tela_login("Senha incorreta.", 401, nome)
         r = RedirectResponse(f"/app/{secret}/", 303)
-        r.set_cookie(COOKIE, _sessao_valida(), max_age=30 * 24 * 3600, path=f"/app/{secret}",
-                     httponly=True, secure=True, samesite="lax")
+        opc = dict(max_age=30 * 24 * 3600, path=f"/app/{secret}", httponly=True, secure=SEGURO, samesite="lax")
+        r.set_cookie(COOKIE, _sessao_valida(), **opc)
+        r.set_cookie(COOKIE_NOME, _assina_nome(nome), **opc)
         return r
 
     @mcp.custom_route("/app/{secret}/sair", methods=["GET"])
@@ -410,6 +447,7 @@ button{{margin-top:14px;width:100%;min-height:46px;border:0;border-radius:9px;ba
             return HTMLResponse("Não encontrado", 404)
         r = RedirectResponse(f"/app/{secret}/", 303)
         r.delete_cookie(COOKIE, path=f"/app/{secret}")
+        r.delete_cookie(COOKIE_NOME, path=f"/app/{secret}")
         return r
 
     @mcp.custom_route("/app/{secret}", methods=["GET"])
@@ -499,6 +537,68 @@ button{{margin-top:14px;width:100%;min-height:46px;border:0;border-radius:9px;ba
                     await asyncio.to_thread(banco.set, col, id_, d)
                     n += 1
         return JSONResponse({"importados": n})
+
+    _limpeza = {"t": 0.0}
+
+    def _aparelho(ua: str) -> str:
+        ua = ua or ""
+        tipo = "Celular" if any(x in ua for x in ("Mobile", "Android", "iPhone")) else (
+            "Tablet" if "iPad" in ua else "Computador")
+        nav = next((n for k, n in (("Edg/", "Edge"), ("OPR/", "Opera"), ("SamsungBrowser", "Samsung"),
+                                   ("Chrome/", "Chrome"), ("Firefox/", "Firefox"), ("Safari/", "Safari"))
+                    if k in ua), "")
+        return f"{tipo} · {nav}" if nav else tipo
+
+    def _limpar_acessos() -> None:
+        if time.time() - _limpeza["t"] < 3600:
+            return
+        _limpeza["t"] = time.time()
+        corte = (datetime.now(BR) - timedelta(days=ACESSOS_DIAS)).isoformat(timespec="seconds")
+        for d in banco.lista("acessos"):
+            if (d["data"].get("ultimo") or "") < corte:
+                banco.delete("acessos", d["id"])
+
+    @mcp.custom_route("/app/{secret}/api/presenca", methods=["POST"])
+    async def api_presenca(req: Request):
+        """Sinal de vida do painel aberto: cria a visita no primeiro sinal e estende a cada minuto."""
+        if not ok(req):
+            return nf()
+        try:
+            corpo = json.loads(await req.body() or b"{}")
+            visita = str(corpo.get("visita") or "")
+        except Exception:
+            visita = ""
+        if not (8 <= len(visita) <= 40) or not all(c.isalnum() or c == "-" for c in visita):
+            return JSONResponse({"erro": "visita inválida"}, status_code=400)
+        nome, quando = nome_de(req), agora()
+        doc = banco.get("acessos", visita)
+        if doc and doc.get("nome") == nome and (
+                datetime.now(BR) - datetime.fromisoformat(doc["ultimo"])).total_seconds() <= PRESENCA_FOLGA:
+            doc["ultimo"] = quando
+        else:
+            # visita nova (ou o computador dormiu e voltou): começa outro registro
+            if doc:
+                visita = f"{visita[:30]}-{secrets.token_hex(4)}"
+            doc = {"nome": nome, "entrada": quando, "ultimo": quando,
+                   "aparelho": _aparelho(req.headers.get("user-agent", ""))}
+        await asyncio.to_thread(banco.set, "acessos", visita, doc)
+        await asyncio.to_thread(_limpar_acessos)
+        return JSONResponse({"nome": nome, "visita": visita, "intervalo": PRESENCA_SEG}, headers=sem_cache)
+
+    @mcp.custom_route("/app/{secret}/api/acessos", methods=["GET"])
+    async def api_acessos(req: Request):
+        """Histórico de acessos (somente leitura) dos últimos N dias."""
+        if not ok(req):
+            return nf()
+        try:
+            dias = max(1, min(ACESSOS_DIAS, int(req.query_params.get("dias") or 7)))
+        except ValueError:
+            dias = 7
+        ini = (datetime.now(BR) - timedelta(days=dias - 1)).strftime("%Y-%m-%d")
+        docs = [dict(d["data"], id=d["id"]) for d in banco.lista("acessos") if (d["data"].get("ultimo") or "") >= ini]
+        docs.sort(key=lambda d: d.get("entrada") or "", reverse=True)
+        return JSONResponse({"agora": agora(), "folga": PRESENCA_FOLGA, "voce": nome_de(req), "acessos": docs},
+                            headers=sem_cache)
 
     @mcp.custom_route("/app/{secret}/sisgr/{p}/conectar", methods=["GET"])
     async def sisgr_conectar(req: Request):
