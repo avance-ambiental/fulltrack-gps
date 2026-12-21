@@ -2,16 +2,16 @@
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Rota Avance · Mapa ao vivo</title>
+<title>Rota Avance · Mapa frota ao vivo</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-:root{--bg:#0a1120;--panel:#0d1628f0;--line:#22304d;--ink:#e7edf7;--mute:#8b9ab6;--blue:#60a5fa;--green:#22c55e;--red:#ef4444}
+:root{--bg:#05140e;--panel:#081b13f0;--line:#1d4433;--ink:#e8f4ee;--mute:#8fb5a4;--blue:#60a5fa;--green:#22c55e;--red:#ef4444}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
-#mapa{position:fixed;inset:0;background:#0a1120}
-.leaflet-container{background:#0a1120;font:inherit}
-.escuro{filter:invert(1) hue-rotate(200deg) brightness(.9) contrast(.9) saturate(.6)}
+#mapa{position:fixed;inset:0;background:#05140e}
+.leaflet-container{background:#05140e;font:inherit}
+.escuro{filter:saturate(.85) contrast(.97) brightness(1.02)}
 .topo{position:fixed;z-index:1000;top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
 .topo>*{pointer-events:auto}
 .cx{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 11px;display:flex;gap:8px;align-items:center;white-space:nowrap;box-shadow:0 4px 14px #0006}
@@ -21,11 +21,11 @@ h1{font-size:15px;margin:0}
 .mute{color:var(--mute);font-size:13px}
 .esp{flex:1}
 button{font:600 13px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 12px;cursor:pointer;min-height:36px;box-shadow:0 4px 14px #0006}
-button:hover{border-color:#3a4d75}
-button.on{background:#16325f;border-color:#3b82f6}
+button:hover{border-color:#2f6b4f}
+button.on{background:#14532d;border-color:#22c55e}
 aside{position:fixed;z-index:1000;right:max(10px,env(safe-area-inset-right));top:64px;bottom:30px;width:310px;max-width:calc(100vw - 20px);background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:auto;box-shadow:0 6px 20px #0008}
 aside h2{font-size:13px;margin:10px 14px 4px;color:var(--mute);font-weight:600}
-.v{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;padding:8px 14px;border-bottom:1px solid #16223b;cursor:pointer}
+.v{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;padding:8px 14px;border-bottom:1px solid #10291f;cursor:pointer}
 .v:hover,.v.sel{background:#16325f}
 .v .s{grid-column:2/4;color:var(--mute);font-size:12px}
 .v .vel{font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -33,24 +33,24 @@ aside h2{font-size:13px;margin:10px 14px 4px;color:var(--mute);font-weight:600}
 a{color:var(--blue);font-weight:600}
 .aviso{position:fixed;z-index:999;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;color:var(--mute)}
 .mk{background:none;border:0}
-.mk .p{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid #0a1120}
+.mk .p{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid #05140e}
 .mk .h{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;opacity:.25}
-.mk .t{position:absolute;left:50%;bottom:calc(50% + 10px);transform:translateX(-50%);background:#0d1628;border:1px solid;border-radius:5px;padding:1px 6px;font-weight:600;font-size:11.5px;white-space:nowrap;color:var(--ink)}
-.mk .n{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:2px solid #0a1120;display:grid;place-items:center;font-weight:800;font-size:12.5px;color:#0a1120}
-.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#0d1628;color:var(--ink);border:1px solid var(--line)}
+.mk .t{position:absolute;left:50%;bottom:calc(50% + 10px);transform:translateX(-50%);background:#081b13;border:1px solid;border-radius:5px;padding:1px 6px;font-weight:600;font-size:11.5px;white-space:nowrap;color:var(--ink)}
+.mk .n{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:2px solid #05140e;display:grid;place-items:center;font-weight:800;font-size:12.5px;color:#05140e}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#081b13;color:var(--ink);border:1px solid var(--line)}
 .leaflet-popup-content{margin:10px 12px;font-size:13px}
 .leaflet-popup-content button{min-height:28px;padding:3px 8px;margin:3px 3px 0 0;box-shadow:none}
-.leaflet-bar a{background:#0d1628;color:var(--ink);border-color:var(--line)}
+.leaflet-bar a{background:#081b13;color:var(--ink);border-color:var(--line)}
 .leaflet-bar a:hover{background:#16325f;color:var(--ink)}
-.leaflet-control-attribution{background:#0a1120b0!important;color:#6f7f9c}
-.leaflet-control-attribution a{color:#8b9ab6;font-weight:400}
-.leaflet-control-scale-line{background:#0a1120b0;color:var(--mute);border-color:var(--mute)}
+.leaflet-control-attribution{background:#05140eb0!important;color:#6f7f9c}
+.leaflet-control-attribution a{color:#8fb5a4;font-weight:400}
+.leaflet-control-scale-line{background:#05140eb0;color:var(--mute);border-color:var(--mute)}
 @media(max-width:700px){aside{top:auto;bottom:10px;height:42%;width:auto;left:10px}h1{font-size:14px}}
 </style></head>
 <body>
 <div id="mapa"></div>
 <div class="topo">
- <div class="cx"><h1>Rota Avance · Ao vivo</h1></div>
+ <div class="cx"><h1>Rota Avance · Mapa frota ao vivo</h1></div>
  <div class="cx"><span class="dot" id="dot"></span><span id="status" class="mute">Conectando…</span></div>
  <div class="cx mute" id="resumo">—</div>
  <span class="esp"></span>
@@ -70,7 +70,7 @@ const mins=ms=>ms==null?null:Math.max(0,Math.round(ms/60000));
 const dur=m=>m==null?'—':m<60?m+' min':Math.floor(m/60)+'h'+String(m%60).padStart(2,'0');
 const hhmm=x=>x?new Date(T(x)).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'';
 const lbl=p=>p==='OOO-0000'?'SEM PLACA':p;
-const cor=g=>{const a=mins(Date.now()-T(g.data_gps));if(a!=null&&a>30)return'#64748b';if((g.velocidade_kmh||0)>=3)return'#60a5fa';return g.ignicao_ligada?'#e7edf7':'#94a3b8'};
+const cor=g=>{const a=mins(Date.now()-T(g.data_gps));if(a!=null&&a>30)return'#64748b';if((g.velocidade_kmh||0)>=3)return'#60a5fa';return g.ignicao_ligada?'#e8f4ee':'#94a3b8'};
 const situ=g=>{const a=mins(Date.now()-T(g.data_gps));if(a!=null&&a>30)return'sem sinal há '+dur(a);if((g.velocidade_kmh||0)>=3)return'em movimento';return g.ignicao_ligada?'parado, ignição ligada':'parado, ignição desligada'};
 let V=[],erro='',manual=false,sel=null;
 
@@ -105,7 +105,7 @@ function popup(g){return`<b>${esc(lbl(g.placa))}</b>${g.descricao?' · '+esc(g.d
 function lista(){const mv=V.filter(g=>(g.velocidade_kmh||0)>=3).length;$('resumo').textContent=V.length+' veículos · '+mv+' em movimento';
  const ord=[...V].sort((a,b)=>(b.velocidade_kmh||0)-(a.velocidade_kmh||0)||String(a.placa).localeCompare(b.placa));
  $('tit').textContent='Veículos ('+V.length+')';
- $('veics').innerHTML=ord.map(g=>`<div class="v${g.placa===sel?' sel':''}" data-p="${esc(g.placa)}"><span class="ic" style="background:${cor(g)}"></span><b>${esc(lbl(g.placa))}</b><span class="vel">${Math.round(g.velocidade_kmh||0)} km/h</span><span class="s">${esc(situ(g))} · sinal ${esc(hhmm(g.data_gps))}${g.motorista?' · '+esc(g.motorista):''}</span></div>`).join('')||'<p style="padding:14px;color:#8b9ab6">Nenhuma posição ainda.</p>'}
+ $('veics').innerHTML=ord.map(g=>`<div class="v${g.placa===sel?' sel':''}" data-p="${esc(g.placa)}"><span class="ic" style="background:${cor(g)}"></span><b>${esc(lbl(g.placa))}</b><span class="vel">${Math.round(g.velocidade_kmh||0)} km/h</span><span class="s">${esc(situ(g))} · sinal ${esc(hhmm(g.data_gps))}${g.motorista?' · '+esc(g.motorista):''}</span></div>`).join('')||'<p style="padding:14px;color:#8fb5a4">Nenhuma posição ainda.</p>'}
 
 async function atualizar(){try{const r=await fetch('dados',{cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.erro||('HTTP '+r.status));
  V=(d.veiculos||[]).filter(g=>g.lat!=null&&g.lng!=null&&Math.abs(g.lat)>0.01);erro='';

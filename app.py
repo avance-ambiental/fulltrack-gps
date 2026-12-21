@@ -11,7 +11,7 @@ async def _posicoes_atuais() -> dict:
     return {"consultado_em": server._agora(), "total": len(regs), "veiculos": regs}
 
 
-rotafacil.registrar(server.mcp, server.SECRET, server.BASE_URL, _posicoes_atuais)
+rotafacil.registrar(server.mcp, server.SECRET, server.BASE_URL, _posicoes_atuais, server.trajeto_veiculo)
 
 if __name__ == "__main__":
     base = server.BASE_URL or "http://SEU-DOMINIO"

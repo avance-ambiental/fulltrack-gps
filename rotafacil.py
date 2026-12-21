@@ -13,6 +13,7 @@ Rotas (todas exigem a chave secreta, menos o retorno do SISGR, protegido pelo "s
   /app/<chave>/api/importar         importa documentos (POST {colecao: {id: dados}})
   /app/<chave>/api/presenca         sinal de vida do painel aberto, 1 por minuto (POST {visita})
   /app/<chave>/api/acessos          quem acessou, quando e por quanto tempo (?dias=7)
+  /app/<chave>/api/trajeto          caminho de GPS de um veículo no dia (?id=<vehicle_id>&desde=ISO)
   /app/<chave>/sisgr/<a|w>/conectar inicia a autorização no SISGR
   /sisgr/retorno                    volta do SISGR depois da autorização
 """
@@ -45,10 +46,10 @@ HORA_INI = int(os.environ.get("SYNC_HORA_INI", "0"))
 HORA_FIM = int(os.environ.get("SYNC_HORA_FIM", "24"))
 
 BASES = {
-    "a": {"nome": "Avance", "host": os.environ.get("SISGR_AVANCE", "https://avance.sisgr.com"), "dest": "Aterro sanitário"},
-    "w": {"nome": "Waste", "host": os.environ.get("SISGR_WASTE", "https://wasteconde.sisgr.com"), "dest": "Destinação final – Base"},
+    "a": {"nome": "Avance", "host": os.environ.get("SISGR_AVANCE", "https://avance.sisgr.com"), "dest": "Aterro Orizon – João Pessoa"},
+    "w": {"nome": "Waste", "host": os.environ.get("SISGR_WASTE", "https://wasteconde.sisgr.com"), "dest": "Waste – Conde"},
 }
-COLECOES = {"frota", "ops", "rotas", "config", "diag"}
+COLECOES = {"frota", "ops", "rotas", "config", "diag", "geo"}
 # Registro de acessos: cada abertura do painel manda um sinal por minuto; sem sinal por mais
 # de PRESENCA_FOLGA segundos, a visita é considerada encerrada no último sinal recebido.
 PRESENCA_SEG = 60
@@ -307,6 +308,7 @@ async def _sync_base(p: str, dia: str) -> dict:
                 a = await s.tool("get-agendamento-tool", {"id": it.get("agendamento_id")}) or {}
                 q = op or {}
                 ps.append({"ag": it.get("agendamento_id"), "seq": it.get("ordem"),
+                           "gid": ((a.get("geradora") or {}).get("id")) or q.get("gid"),
                            "cliente": ((a.get("geradora") or {}).get("nome")) or q.get("cliente") or "Gerador",
                            "ini": _sisgr_iso(a.get("inicioAtendimento")) or q.get("ini"),
                            "fim": _sisgr_iso(a.get("fimAtendimento")) or q.get("fim"),
@@ -318,7 +320,98 @@ async def _sync_base(p: str, dia: str) -> dict:
             corpo.pop("id", None)
             banco.set("rotas", doc_id, corpo)
             n += 1
+        await _sync_equip(s, p)
+        gids = [x.get("gid") for d in banco.lista("rotas", "data", dia) if d["id"].startswith(p + "-")
+                for x in d["data"].get("paradas") or []]
+        await _geo_paradas(s, p, gids)
+        if p == "a":
+            await _sync_veiculos(s)
     return {"base": B["nome"], "ok": True, "rotas": n, "novas": novas}
+
+
+EQUIP_HORAS = 6
+EQUIP_DIAS = 180
+
+
+GEO_POR_SYNC = 12  # clientes novos localizados por sincronização (o OpenStreetMap aceita 1 consulta por segundo)
+
+
+def _geocodifica(tentativas: list[tuple[str, str]]) -> dict | None:
+    """Endereço → coordenada pelo OpenStreetMap (Nominatim). Tenta endereço completo, depois bairro, depois cidade."""
+    for q, precisao in tentativas:
+        if not q:
+            continue
+        try:
+            r = httpx.get("https://nominatim.openstreetmap.org/search", timeout=20,
+                          params={"format": "json", "limit": 1, "countrycodes": "br", "q": q},
+                          headers={"User-Agent": "rota-avance/1.0"})
+            j = r.json() if r.status_code == 200 else []
+        except Exception:  # noqa: BLE001
+            j = []
+        time.sleep(1.1)
+        if j:
+            return {"lat": float(j[0]["lat"]), "lng": float(j[0]["lon"]), "precisao": precisao}
+    return None
+
+
+async def _geo_paradas(s: "Sessao", p: str, gids: list) -> None:
+    """Posição de cada cliente (geradora) das rotas do dia, pelo endereço do SISGR. Guardada uma vez por cliente."""
+    novos = 0
+    for gid in dict.fromkeys(g for g in gids if g):
+        if banco.get("geo", f"{p}-{gid}") is not None:
+            continue
+        if novos >= GEO_POR_SYNC:
+            break
+        try:
+            g = await s.tool("get-geradora-tool", {"id": int(gid)}) or {}
+        except Exception as e:  # noqa: BLE001
+            print(f"geradora {gid}: {e}", flush=True)
+            continue
+        a = g.get("address") or {}
+        c = a.get("cidade") or {}
+        junta = lambda *xs: ", ".join(str(x) for x in xs if x and str(x).upper() not in ("S/N", "SN"))  # noqa: E731
+        tentativas = [(junta(a.get("logradouro"), a.get("numero"), a.get("bairro"), c.get("nome"), c.get("estado")), "endereço"),
+                      (junta(a.get("bairro"), c.get("nome"), c.get("estado")), "bairro"),
+                      (junta(c.get("nome"), c.get("estado")), "cidade")]
+        pos = await asyncio.to_thread(_geocodifica, tentativas)
+        banco.set("geo", f"{p}-{gid}", dict(pos or {"lat": None, "lng": None, "precisao": "não encontrado"},
+                                           nome=g.get("nome"), endereco=tentativas[0][0], quando=agora()))
+        novos += 1
+
+
+async def _sync_veiculos(s: "Sessao") -> None:
+    """Placas dos veículos cadastrados no SISGR da Avance (o painel mostra só estas, e só as ativas no
+    Painel de Frota). Atualiza a cada EQUIP_HORAS horas."""
+    atual = banco.get("config", "veiculos-a") or {}
+    if atual.get("quando") and (datetime.now(BR) - datetime.fromisoformat(atual["quando"])).total_seconds() < EQUIP_HORAS * 3600:
+        return
+    try:
+        arr = await s.tool("list-veiculos-tool", {"limit": 200})
+    except Exception as e:  # noqa: BLE001 - sem a lista o painel mostra todos os veículos, como antes
+        print(f"veiculos Avance: {e}", flush=True)
+        return
+    placas = sorted({str(x.get("placa") or "").strip().upper() for x in (arr if isinstance(arr, list) else [])}
+                    - {"", "ESC-0000", "OOO-0000"})
+    if placas:
+        banco.set("config", "veiculos-a", {"quando": agora(), "placas": placas})
+
+
+async def _sync_equip(s: "Sessao", p: str) -> None:
+    """Que equipamento cada cliente usa (compactadora, caçamba, roll-on, bombona...), pelas visitas dos
+    últimos EQUIP_DIAS dias com entrega/troca de equipamento no SISGR. Atualiza a cada EQUIP_HORAS horas."""
+    atual = banco.get("config", f"equip-{p}") or {}
+    if atual.get("quando") and (datetime.now(BR) - datetime.fromisoformat(atual["quando"])).total_seconds() < EQUIP_HORAS * 3600:
+        return
+    try:
+        ini = (datetime.now(BR) - timedelta(days=EQUIP_DIAS)).strftime("%Y-%m-%d")
+        arr = await s.tool("report-equipamentos-geradoras-tool", {"limit": 100, "dataInicio": ini})
+    except Exception as e:  # noqa: BLE001 - sem a lista de equipamentos a sincronização das rotas segue normal
+        print(f"equipamentos {BASES[p]['nome']}: {e}", flush=True)
+        return
+    pares = [{"gid": x.get("geradoraId"), "cliente": x.get("geradoraNome"), "tipoId": x.get("tipoEquipamentoId"),
+              "tipo": x.get("tipoEquipamentoNome"), "eventos": x.get("totalEventos") or 0}
+             for x in (arr if isinstance(arr, list) else []) if x.get("geradoraId") and x.get("tipoEquipamentoNome")]
+    banco.set("config", f"equip-{p}", {"quando": agora(), "base": BASES[p]["nome"], "desde": ini, "pares": pares})
 
 
 _lock_sync = threading.Lock()
@@ -363,13 +456,15 @@ def _laco() -> None:
 
 
 # ---------------------------------------------------------------- rotas HTTP
-def registrar(mcp, secret: str, base_url: str, posicoes: Callable[[], Any]) -> None:
+def registrar(mcp, secret: str, base_url: str, posicoes: Callable[[], Any],
+              trajeto: Callable[..., Any] | None = None) -> None:
     global banco, CALLBACK
     banco = Banco()
     CALLBACK = (base_url or "http://localhost:8000") + "/sisgr/retorno"
 
-    # Senha de acesso ao painel (variável APP_SENHA no Render). Sem ela, vale só a chave do link.
-    senha_app = os.environ.get("APP_SENHA", "")
+    # Entrada só com o nome (pedido do João em 21/12/2026): a senha da equipe (APP_SENHA) não é mais
+    # pedida. O acesso continua protegido pela chave secreta do link (/app/<chave>/).
+    senha_app = ""
     COOKIE = "gr_sessao"
     COOKIE_NOME = "gr_nome"  # nome do colaborador, assinado, para o registro de acessos
 
@@ -407,12 +502,12 @@ def registrar(mcp, secret: str, base_url: str, posicoes: Callable[[], Any]) -> N
         return HTMLResponse(f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>Entrar · Rota Avance</title>
-<style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#0a1120;color:#e7edf7;font:16px/1.5 system-ui,sans-serif;padding:20px}}
-form{{width:min(380px,100%);background:#111b30;border:1px solid #22304d;border-radius:14px;padding:28px}}
-h1{{font-size:24px;margin:0 0 6px}}p{{color:#8b9ab6;margin:0 0 18px;font-size:14px}}
-input{{width:100%;box-sizing:border-box;font:16px system-ui;padding:12px;border-radius:9px;border:1px solid #22304d;background:#0d1628;color:#e7edf7}}
-button{{margin-top:14px;width:100%;min-height:46px;border:0;border-radius:9px;background:#3b82f6;color:#fff;font:600 16px system-ui;cursor:pointer}}
-label{{display:block;font-size:14px;color:#c7d2e5;margin:12px 0 6px}}.obs{{font-size:13px;margin:14px 0 0}}
+<style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(900px 520px at 15% -10%,rgba(34,197,94,.22),transparent 60%),radial-gradient(700px 480px at 100% 110%,rgba(16,185,129,.14),transparent 60%),#04120c;color:#e8f4ee;font:16px/1.5 system-ui,sans-serif;padding:20px}}
+form{{width:min(380px,100%);background:linear-gradient(180deg,rgba(18,52,37,.85),rgba(9,30,21,.85));border:1px solid rgba(74,222,128,.18);border-radius:14px;padding:28px;box-shadow:0 20px 50px -24px rgba(0,0,0,.9),0 0 40px -18px rgba(34,197,94,.45);backdrop-filter:blur(8px)}}
+h1{{font-size:24px;margin:0 0 6px}}p{{color:#8fb5a4;margin:0 0 18px;font-size:14px}}
+input{{width:100%;box-sizing:border-box;font:16px system-ui;padding:12px;border-radius:9px;border:1px solid #1d4433;background:#081b13;color:#e8f4ee}}
+button{{margin-top:14px;width:100%;min-height:46px;border:0;border-radius:9px;background:linear-gradient(135deg,#22c55e,#15803d);color:#fff;font:600 16px system-ui;cursor:pointer;box-shadow:0 8px 22px -10px rgba(34,197,94,.8)}}
+label{{display:block;font-size:14px;color:#c9e4d6;margin:12px 0 6px}}.obs{{font-size:13px;margin:14px 0 0}}
 .av{{background:#3a1418;border:1px solid #7f1d1d;color:#fecaca;border-radius:9px;padding:10px 12px;margin-bottom:14px;font-size:14px}}</style></head>
 <body><form method="post" action="/app/{secret}/entrar"><h1>Rota Avance</h1>
 <p>{'Informe seu nome e a senha de acesso da equipe.' if senha_app else 'Informe seu nome para entrar.'}</p>{f'<div class="av">{aviso}</div>' if aviso else ''}
@@ -599,6 +694,41 @@ label{{display:block;font-size:14px;color:#c7d2e5;margin:12px 0 6px}}.obs{{font-
         docs.sort(key=lambda d: d.get("entrada") or "", reverse=True)
         return JSONResponse({"agora": agora(), "folga": PRESENCA_FOLGA, "voce": nome_de(req), "acessos": docs},
                             headers=sem_cache)
+
+    _cache_trajeto: dict[tuple, tuple[float, dict]] = {}
+
+    @mcp.custom_route("/app/{secret}/api/trajeto", methods=["GET"])
+    async def api_trajeto(req: Request):
+        """Caminho de GPS de um veículo desde `desde` (ISO) até agora, para o mapa "Rotas agora".
+        Guarda cada resposta por 90 s para não gastar o limite de chamadas da Fulltrack."""
+        if not ok(req) or trajeto is None:
+            return nf()
+        vid = req.query_params.get("id", "")
+        if not vid.isdigit() or len(vid) > 12:
+            return JSONResponse({"erro": "id inválido"}, status_code=400)
+        inicio_dia = datetime.now(BR).replace(hour=0, minute=0, second=0, microsecond=0)
+        try:
+            desde = datetime.fromisoformat(req.query_params.get("desde", "")).astimezone(BR)
+        except ValueError:
+            desde = inicio_dia
+        desde = max(desde, inicio_dia).replace(second=0, microsecond=0)
+        chave = (vid, desde.isoformat())
+        guardado = _cache_trajeto.get(chave)
+        if guardado and time.time() - guardado[0] < 90:
+            return JSONResponse(guardado[1], headers=sem_cache)
+        try:
+            dados = await trajeto(vid, desde.strftime("%Y-%m-%d %H:%M"),
+                                  datetime.now(BR).strftime("%Y-%m-%d %H:%M"), 300)
+        except Exception as e:  # noqa: BLE001 - devolve o erro ao painel, que segue sem a linha
+            if guardado:
+                return JSONResponse(guardado[1], headers=sem_cache)
+            return JSONResponse({"erro": str(e)[:200]}, status_code=502)
+        corpo = {"id": vid, "desde": desde.isoformat(), "pontos": [
+            [p["lat"], p["lng"]] for p in dados.get("pontos", []) if p.get("lat") is not None]}
+        if len(_cache_trajeto) > 200:
+            _cache_trajeto.clear()
+        _cache_trajeto[chave] = (time.time(), corpo)
+        return JSONResponse(corpo, headers=sem_cache)
 
     @mcp.custom_route("/app/{secret}/sisgr/{p}/conectar", methods=["GET"])
     async def sisgr_conectar(req: Request):

@@ -18,7 +18,7 @@ services:
       - key: MCP_SECRET
         generateValue: true
       - key: APP_SENHA
-        sync: false       # senha da equipe para entrar no painel Gestão de Rota Avance
+        sync: false       # não é mais usada: desde 21/12/2026 a entrada pede só o nome
       - key: CACHE_SECONDS
         value: "25"
       - key: CRED_FILE
